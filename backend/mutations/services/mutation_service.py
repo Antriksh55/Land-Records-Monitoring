@@ -1,0 +1,183 @@
+"""
+Mutation request service.
+
+A mutation is a change of ownership recorded in the official register.
+Workflow: pending → under_review → approved / rejected
+
+On approval:
+  - Calls OwnershipService.transfer_ownership (archives old, creates new)
+  - Updates parcel status back to 'active'
+  - Appends a mutation_history record
+  - Previous ownership is NEVER overwritten
+"""
+
+import logging
+from datetime import datetime, timezone
+from typing import Optional
+
+from bson import ObjectId
+
+from core.db.connection import get_db, get_client
+from core.utils.serializers import mongo_doc_to_dict
+from core.utils.id_generator import generate_application_id
+
+logger = logging.getLogger(__name__)
+
+
+class MutationService:
+
+    @staticmethod
+    def submit_mutation(
+        parcel_id: str,
+        applicant_id: str,
+        mutation_type: str,
+        new_owner_id: str,
+        deed_reference: str,
+        transaction_date: datetime,
+        documents: list = None,
+        remarks: str = "",
+    ) -> dict:
+        db = get_db()
+        application_id = generate_application_id("MUT")
+        now = datetime.now(timezone.utc)
+
+        doc = {
+            "application_id": application_id,
+            "parcel_id": ObjectId(parcel_id),
+            "applicant_id": ObjectId(applicant_id),
+            "mutation_type": mutation_type,
+            "new_owner_id": ObjectId(new_owner_id),
+            "deed_reference": deed_reference,
+            "transaction_date": transaction_date,
+            "document_ids": [ObjectId(d) for d in (documents or [])],
+            "status": "pending",
+            "remarks": remarks,
+            "submitted_at": now,
+            "updated_at": now,
+        }
+        result = db.mutation_requests.insert_one(doc)
+
+        # Update parcel status
+        db.land_parcels.update_one(
+            {"_id": ObjectId(parcel_id)},
+            {"$set": {"status": "under_mutation", "updated_at": now}},
+        )
+
+        # Initial history entry
+        db.mutation_history.insert_one({
+            "mutation_id": result.inserted_id,
+            "status": "pending",
+            "changed_by": ObjectId(applicant_id),
+            "remarks": "Mutation submitted",
+            "changed_at": now,
+        })
+
+        return mongo_doc_to_dict(db.mutation_requests.find_one({"_id": result.inserted_id}))
+
+    @staticmethod
+    def list_mutations(
+        status: Optional[str] = None,
+        parcel_id: Optional[str] = None,
+        applicant_id: Optional[str] = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict:
+        db = get_db()
+        query = {}
+        if status:
+            query["status"] = status
+        if parcel_id:
+            query["parcel_id"] = ObjectId(parcel_id)
+        if applicant_id:
+            query["applicant_id"] = ObjectId(applicant_id)
+
+        total = db.mutation_requests.count_documents(query)
+        skip = (page - 1) * page_size
+        docs = list(db.mutation_requests.find(query).sort("submitted_at", -1).skip(skip).limit(page_size))
+        return {
+            "results": [mongo_doc_to_dict(d) for d in docs],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+        }
+
+    @staticmethod
+    def get_mutation(mutation_object_id: str) -> Optional[dict]:
+        db = get_db()
+        doc = db.mutation_requests.find_one({"_id": ObjectId(mutation_object_id)})
+        return mongo_doc_to_dict(doc) if doc else None
+
+    @staticmethod
+    def review_mutation(
+        mutation_object_id: str,
+        new_status: str,
+        reviewed_by: str,
+        remarks: str = "",
+    ) -> dict:
+        allowed = {"under_review", "approved", "rejected", "withdrawn"}
+        if new_status not in allowed:
+            raise ValueError(f"Invalid status '{new_status}'.")
+
+        db = get_db()
+        mutation = db.mutation_requests.find_one({"_id": ObjectId(mutation_object_id)})
+        if not mutation:
+            raise ValueError("Mutation request not found.")
+        if mutation["status"] in ("approved", "rejected"):
+            raise ValueError(f"Mutation is already {mutation['status']}.")
+
+        now = datetime.now(timezone.utc)
+
+        db.mutation_requests.update_one(
+            {"_id": ObjectId(mutation_object_id)},
+            {
+                "$set": {
+                    "status": new_status,
+                    "reviewed_by": ObjectId(reviewed_by),
+                    "reviewed_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+
+        db.mutation_history.insert_one({
+            "mutation_id": ObjectId(mutation_object_id),
+            "status": new_status,
+            "changed_by": ObjectId(reviewed_by),
+            "remarks": remarks,
+            "changed_at": now,
+        })
+
+        if new_status == "approved":
+            # Transfer ownership (archives old record)
+            from ownership.services.ownership_service import OwnershipService
+            OwnershipService.transfer_ownership(
+                parcel_object_id=str(mutation["parcel_id"]),
+                new_owner_id=str(mutation["new_owner_id"]),
+                transfer_type=mutation["mutation_type"],
+                deed_reference=mutation["deed_reference"],
+                transfer_date=mutation.get("transaction_date", now),
+                transferred_by=reviewed_by,
+                remarks=f"Mutation {mutation['application_id']} approved.",
+            )
+            # Restore parcel to active
+            db.land_parcels.update_one(
+                {"_id": mutation["parcel_id"]},
+                {"$set": {"status": "active", "updated_at": now}},
+            )
+
+        elif new_status == "rejected":
+            db.land_parcels.update_one(
+                {"_id": mutation["parcel_id"]},
+                {"$set": {"status": "active", "updated_at": now}},
+            )
+
+        return mongo_doc_to_dict(db.mutation_requests.find_one({"_id": ObjectId(mutation_object_id)}))
+
+    @staticmethod
+    def get_mutation_history(mutation_object_id: str) -> list:
+        db = get_db()
+        docs = list(
+            db.mutation_history.find({"mutation_id": ObjectId(mutation_object_id)})
+            .sort("changed_at", 1)
+        )
+        return [mongo_doc_to_dict(d) for d in docs]

@@ -1,0 +1,32 @@
+"""Root URL configuration."""
+
+from django.urls import path, include
+
+urlpatterns = [
+    # Accounts & Auth
+    path("api/auth/", include("accounts.urls")),
+
+    # Land Records
+    path("api/land-records/", include("land_records.urls")),
+
+    # GIS Engine
+    path("api/gis/", include("gis_engine.urls")),
+
+    # Ownership
+    path("api/ownership/", include("ownership.urls")),
+
+    # Mutations
+    path("api/mutations/", include("mutations.urls")),
+
+    # Disputes
+    path("api/disputes/", include("disputes.urls")),
+
+    # Surveys
+    path("api/surveys/", include("surveys.urls")),
+
+    # Documents
+    path("api/documents/", include("documents.urls")),
+
+    # Analytics
+    path("api/analytics/", include("analytics.urls")),
+]

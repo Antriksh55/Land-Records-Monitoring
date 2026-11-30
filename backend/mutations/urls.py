@@ -1,0 +1,8 @@
+from django.urls import path
+from mutations import views
+
+urlpatterns = [
+    path("", views.MutationListView.as_view()),
+    path("<str:mutation_id>/", views.MutationDetailView.as_view()),
+    path("<str:mutation_id>/history/", views.MutationHistoryView.as_view()),
+]
