@@ -38,3 +38,20 @@ export const calculateArea = (geometry) =>
 
 export const getParcelsNear = (lon, lat, maxDistance) =>
   client.get("/gis/parcels-near/", { params: { lon, lat, max_distance: maxDistance } });
+
+// ── Interactive parcel location ───────────────────────────────────────────────
+
+/**
+ * Fetch full geometry + enriched metadata for a single parcel.
+ * Returns centroid [lon,lat], Leaflet bounds [[lat,lon],[lat,lon]],
+ * village name, district name, owner name, geometry validity.
+ */
+export const getParcelLocation = (parcelId) =>
+  client.get(`/gis/parcel-location/${parcelId}/`);
+
+/**
+ * Search parcels by parcel_id, survey_number, or village name.
+ * Returns lightweight list for the map search box.
+ */
+export const searchParcelsGIS = (q) =>
+  client.get("/gis/parcel-search/", { params: { q } });

@@ -10,4 +10,7 @@ urlpatterns = [
     path("parcels-near/", views.ParcelsNearView.as_view()),
     path("feature-collection/", views.FeatureCollectionView.as_view()),
     path("villages/<str:village_id>/feature/", views.VillageFeatureView.as_view()),
+    # Interactive parcel location
+    path("parcel-location/<str:parcel_id>/", views.ParcelLocationView.as_view()),
+    path("parcel-search/", views.ParcelSearchView.as_view()),
 ]
