@@ -11,8 +11,16 @@ from core.utils.responses import success, created, error, not_found
 
 logger = logging.getLogger(__name__)
 
+# Roles that cannot be self-registered through the public endpoint
+_PRIVILEGED_ROLES = {"admin", "district_collector", "revenue_officer", "surveyor"}
+
 
 class RegisterView(APIView):
+    """
+    Public registration — creates Citizen accounts only.
+    Privileged roles (admin, officer, surveyor) must be created via
+    the seed command or by an Admin through the user management API.
+    """
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -20,18 +28,31 @@ class RegisterView(APIView):
         required = ["email", "username", "password"]
         missing = [f for f in required if not d.get(f)]
         if missing:
-            return error(f"Missing fields: {', '.join(missing)}")
+            return error(f"Missing required fields: {', '.join(missing)}")
+
+        requested_role = d.get("role", "citizen")
+        if requested_role in _PRIVILEGED_ROLES:
+            return error(
+                "Public registration is restricted to Citizen accounts only. "
+                "Contact an administrator to request a privileged account.",
+                status_code=403,
+            )
+
         try:
             user = UserService.create_user(
                 email=d["email"],
                 username=d["username"],
                 password=d["password"],
-                role=d.get("role", "citizen"),
+                role="citizen",
                 full_name=d.get("full_name", ""),
                 phone=d.get("phone", ""),
             )
             user.pop("password_hash", None)
-            return created(data=user, message="Account created successfully.")
+            tokens = TokenService.issue_tokens(user)
+            return created(
+                data={"user": user, "tokens": tokens},
+                message="Account created successfully.",
+            )
         except ValueError as exc:
             return error(str(exc))
 
@@ -44,11 +65,9 @@ class LoginView(APIView):
         password = request.data.get("password", "")
         if not email or not password:
             return error("Email and password are required.")
-
         user = UserService.verify_password(email, password)
         if not user:
-            return error("Invalid credentials.", status_code=401)
-
+            return error("Invalid email or password. Please try again.", status_code=401)
         tokens = TokenService.issue_tokens(user)
         user.pop("password_hash", None)
         return success(data={"user": user, "tokens": tokens}, message="Login successful.")
@@ -61,15 +80,14 @@ class RefreshTokenView(APIView):
         refresh_token = request.data.get("refresh_token", "")
         if not refresh_token:
             return error("refresh_token is required.")
-
         tokens = TokenService.rotate_refresh_token(refresh_token)
         if not tokens:
-            return error("Refresh token is invalid or expired.", status_code=401)
+            return error("Session expired. Please log in again.", status_code=401)
         return success(data=tokens)
 
 
 class LogoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
 
     def post(self, request):
         refresh_token = request.data.get("refresh_token", "")
@@ -103,6 +121,8 @@ class ChangePasswordView(APIView):
         new_pw = request.data.get("new_password", "")
         if not old_pw or not new_pw:
             return error("old_password and new_password are required.")
+        if len(new_pw) < 6:
+            return error("New password must be at least 6 characters.")
         try:
             UserService.change_password(str(request.user.pk), old_pw, new_pw)
             return success(message="Password changed successfully.")
@@ -111,7 +131,6 @@ class ChangePasswordView(APIView):
 
 
 class UserListView(APIView):
-    """Admin-only user listing."""
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
@@ -123,7 +142,6 @@ class UserListView(APIView):
 
 
 class UserDetailView(APIView):
-    """Admin-only single-user operations."""
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request, user_id):
