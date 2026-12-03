@@ -19,7 +19,7 @@ from bson import ObjectId
 
 from core.db.connection import get_db, get_client
 from core.utils.serializers import mongo_doc_to_dict
-from core.utils.id_generator import generate_application_id
+from core.utils.id_generator import generate_application_id, generate_tracking_id
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +39,12 @@ class MutationService:
     ) -> dict:
         db = get_db()
         application_id = generate_application_id("MUT")
+        tracking_id = generate_tracking_id("mutation")
         now = datetime.now(timezone.utc)
 
         doc = {
             "application_id": application_id,
+            "tracking_id": tracking_id,
             "parcel_id": ObjectId(parcel_id),
             "applicant_id": ObjectId(applicant_id),
             "mutation_type": mutation_type,

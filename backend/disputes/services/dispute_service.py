@@ -8,7 +8,7 @@ from bson import ObjectId
 
 from core.db.connection import get_db
 from core.utils.serializers import mongo_doc_to_dict
-from core.utils.id_generator import generate_dispute_id
+from core.utils.id_generator import generate_dispute_id, generate_tracking_id
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,11 @@ class DisputeService:
     ) -> dict:
         db = get_db()
         dispute_id = generate_dispute_id()
+        tracking_id = generate_tracking_id("dispute")
         now = datetime.now(timezone.utc)
         doc = {
             "dispute_id": dispute_id,
+            "tracking_id": tracking_id,
             "parcel_id": ObjectId(parcel_id),
             "complainant_id": ObjectId(complainant_id),
             "respondent_id": ObjectId(respondent_id),

@@ -54,8 +54,12 @@ def create_all_indexes() -> None:
     db.land_parcels.create_index(
         [("parcel_id", ASCENDING)], unique=True, name="idx_parcels_parcel_id"
     )
+    db.land_parcels.create_index(
+        [("ulpin", ASCENDING)], unique=True, sparse=True, name="idx_parcels_ulpin"
+    )
     db.land_parcels.create_index([("village_id", ASCENDING)], name="idx_parcels_village")
     db.land_parcels.create_index([("survey_number", ASCENDING)], name="idx_parcels_survey_no")
+    db.land_parcels.create_index([("khata_number", ASCENDING)], name="idx_parcels_khata_no")
     db.land_parcels.create_index([("status", ASCENDING)], name="idx_parcels_status")
     db.land_parcels.create_index(
         [("geometry", GEOSPHERE)], name="idx_parcels_geometry_2dsphere"
@@ -159,3 +163,11 @@ def create_all_indexes() -> None:
     )
 
     logger.info("All MongoDB indexes created / verified.")
+
+    # ── tracking IDs (added for BHU-SETU public tracking) ────────────────────
+    db.mutation_requests.create_index(
+        [("tracking_id", ASCENDING)], unique=True, sparse=True, name="idx_mutations_tracking_id"
+    )
+    db.land_disputes.create_index(
+        [("tracking_id", ASCENDING)], unique=True, sparse=True, name="idx_disputes_tracking_id"
+    )

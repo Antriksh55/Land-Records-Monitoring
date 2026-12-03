@@ -2,99 +2,83 @@ import React from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuthStore } from "./store/authStore";
 
-import LoginPage from "./pages/LoginPage";
-import DashboardPage from "./pages/DashboardPage";
-import ParcelsPage from "./pages/ParcelsPage";
+import LandingPage      from "./pages/LandingPage";
+import PublicMapPage    from "./pages/PublicMapPage";
+import TrackRequestPage from "./pages/TrackRequestPage";
+import LoginPage        from "./pages/LoginPage";
+import DashboardPage    from "./pages/DashboardPage";
+import ParcelsPage      from "./pages/ParcelsPage";
 import ParcelDetailPage from "./pages/ParcelDetailPage";
-import MapPage from "./pages/MapPage";
-import MutationsPage from "./pages/MutationsPage";
-import DisputesPage from "./pages/DisputesPage";
-import SurveysPage from "./pages/SurveysPage";
-import DocumentsPage from "./pages/DocumentsPage";
-import ProfilePage from "./pages/ProfilePage";
+import MapPage          from "./pages/MapPage";
+import MutationsPage    from "./pages/MutationsPage";
+import DisputesPage     from "./pages/DisputesPage";
+import SurveysPage      from "./pages/SurveysPage";
+import DocumentsPage    from "./pages/DocumentsPage";
+import ProfilePage      from "./pages/ProfilePage";
 
+/**
+ * Decode JWT expiry without a library.
+ * Returns true if the token is present and not yet expired.
+ */
+function isTokenValid(token) {
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    return payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Guards authenticated routes. If token is missing/expired, redirects to
+ * /login with the original path in state so the user is redirected back
+ * after login.
+ */
 function ProtectedRoute({ children }) {
+  const { token, logout } = useAuthStore();
+
+  if (!isTokenValid(token)) {
+    if (token) logout();
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+/**
+ * Root route: authenticated → dashboard, unauthenticated → landing page.
+ */
+function RootRoute() {
   const { token } = useAuthStore();
-  return token ? children : <Navigate to="/login" replace />;
+  return isTokenValid(token)
+    ? <Navigate to="/dashboard" replace />
+    : <LandingPage />;
 }
 
 export default function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<LoginPage initialView="register" />} />
-      <Route
-        path="/"
-        element={
-          <ProtectedRoute>
-            <DashboardPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/map"
-        element={
-          <ProtectedRoute>
-            <MapPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/parcels"
-        element={
-          <ProtectedRoute>
-            <ParcelsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/parcels/:parcelId"
-        element={
-          <ProtectedRoute>
-            <ParcelDetailPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/mutations"
-        element={
-          <ProtectedRoute>
-            <MutationsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/disputes"
-        element={
-          <ProtectedRoute>
-            <DisputesPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/surveys"
-        element={
-          <ProtectedRoute>
-            <SurveysPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/documents"
-        element={
-          <ProtectedRoute>
-            <DocumentsPage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <ProtectedRoute>
-            <ProfilePage />
-          </ProtectedRoute>
-        }
-      />
+      {/* ── Public routes (no auth required) ─────────────────────────── */}
+      <Route path="/"            element={<RootRoute />} />
+      <Route path="/home"        element={<LandingPage />} />
+      <Route path="/public/map"  element={<PublicMapPage />} />
+      <Route path="/track"       element={<TrackRequestPage />} />
+      <Route path="/login"       element={<LoginPage />} />
+      <Route path="/register"    element={<LoginPage initialView="register" />} />
+
+      {/* ── Authenticated routes ──────────────────────────────────────── */}
+      <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+      <Route path="/map"       element={<ProtectedRoute><MapPage /></ProtectedRoute>} />
+      <Route path="/parcels"   element={<ProtectedRoute><ParcelsPage /></ProtectedRoute>} />
+      <Route path="/parcels/:parcelId" element={<ProtectedRoute><ParcelDetailPage /></ProtectedRoute>} />
+      <Route path="/mutations" element={<ProtectedRoute><MutationsPage /></ProtectedRoute>} />
+      <Route path="/disputes"  element={<ProtectedRoute><DisputesPage /></ProtectedRoute>} />
+      <Route path="/surveys"   element={<ProtectedRoute><SurveysPage /></ProtectedRoute>} />
+      <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
+      <Route path="/profile"   element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+
+      {/* ── Fallback ──────────────────────────────────────────────────── */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

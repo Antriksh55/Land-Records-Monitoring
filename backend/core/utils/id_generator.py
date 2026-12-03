@@ -49,3 +49,33 @@ def generate_assignment_id() -> str:
     year = datetime.utcnow().year
     n = _next(f"assign-{year}")
     return f"ASSIGN-{year}-{n:06d}"
+
+
+# ── BHU-SETU Public Tracking IDs ─────────────────────────────────────────────
+# Format: BHU-{TYPE}-{YEAR}-{SEQ:05d}
+# Example: BHU-DSP-2026-00001
+
+_TYPE_MAP = {
+    "dispute":    "DSP",
+    "mutation":   "MUT",
+    "transfer":   "TRF",
+    "survey":     "SRV",
+    "document":   "DOC",
+    "correction": "COR",
+    "partition":  "PRT",
+    "inheritance":"INH",
+    "gift":       "GFT",
+    "general":    "GEN",
+}
+
+
+def generate_tracking_id(request_type: str = "general") -> str:
+    """
+    Generate a human-readable public Tracking ID.
+    Thread-safe and unique within a process.
+    Uses atomic counter — combine with DB unique index for multi-process safety.
+    """
+    year = datetime.utcnow().year
+    code = _TYPE_MAP.get(request_type.lower(), "GEN")
+    n = _next(f"track-{code}-{year}")
+    return f"BHU-{code}-{year}-{n:05d}"
