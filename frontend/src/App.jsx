@@ -6,6 +6,7 @@ import LandingPage      from "./pages/LandingPage";
 import PublicMapPage    from "./pages/PublicMapPage";
 import TrackRequestPage from "./pages/TrackRequestPage";
 import MutationDetailPage from "./pages/MutationDetailPage";
+import DisputeDetailPage  from "./pages/DisputeDetailPage";
 import OversightPage    from "./pages/OversightPage";
 import LoginPage        from "./pages/LoginPage";
 import DashboardPage    from "./pages/DashboardPage";
@@ -77,6 +78,7 @@ export default function App() {
       <Route path="/mutations" element={<ProtectedRoute><MutationsPage /></ProtectedRoute>} />
       <Route path="/mutations/:mutationId" element={<ProtectedRoute><MutationDetailPage /></ProtectedRoute>} />
       <Route path="/disputes"  element={<ProtectedRoute><DisputesPage /></ProtectedRoute>} />
+      <Route path="/disputes/:disputeId" element={<ProtectedRoute><DisputeDetailPage /></ProtectedRoute>} />
       <Route path="/surveys"   element={<ProtectedRoute><SurveysPage /></ProtectedRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
       <Route path="/profile"   element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

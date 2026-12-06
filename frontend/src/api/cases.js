@@ -8,6 +8,10 @@ export const getROStats = () =>
 export const getMutationOfficerDetail = (id) =>
   client.get(`/cases/mutation/${id}/detail/`);
 
+// Dispute enriched detail for officer
+export const getDisputeOfficerDetail = (id) =>
+  client.get(`/cases/dispute/${id}/detail/`);
+
 // Case messaging
 export const getCaseMessages = (appType, appId) =>
   client.get(`/cases/${appType}/${appId}/messages/`);

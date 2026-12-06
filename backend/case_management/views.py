@@ -606,3 +606,132 @@ class DCEscalatedCasesView(APIView):
             "disputes":  [mongo_doc_to_dict(d) for d in disputes],
             "total":     len(mutations) + len(disputes),
         })
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 8. DISPUTE DETAIL — ENRICHED FOR OFFICER AND CITIZEN
+# ═══════════════════════════════════════════════════════════════════════════════
+
+class DisputeOfficerDetailView(APIView):
+    """
+    GET /api/cases/dispute/<dispute_id>/detail/
+    Returns full dispute detail enriched with:
+      - Complainant profile
+      - Parcel details with geography
+      - Uploaded documents
+      - Dispute history (status changes)
+      - Case messages (public only for citizen)
+      - Case remarks (public only for citizen)
+      - Current land ownership
+      - Form answers / type_specific_data
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, dispute_id):
+        db = get_db()
+        try:
+            disp = db.land_disputes.find_one({"_id": ObjectId(dispute_id)})
+        except Exception:
+            disp = None
+        if not disp:
+            return not_found("Dispute not found.")
+
+        # Citizens can only see their own
+        if request.user.role == "citizen":
+            if str(disp.get("complainant_id", "")) != str(request.user.pk):
+                return forbidden("You can only view your own disputes.")
+
+        is_officer = request.user.role in ("revenue_officer", "district_collector", "admin")
+        result = mongo_doc_to_dict(disp)
+
+        # Complainant profile
+        if disp.get("complainant_id"):
+            p = db.user_profiles.find_one({"user_id": disp["complainant_id"]})
+            u = db.users.find_one({"_id": disp["complainant_id"]}, {"password_hash": 0})
+            result["complainant_profile"] = mongo_doc_to_dict(p) if p else {}
+            result["complainant_user"]    = mongo_doc_to_dict(u) if u else {}
+
+        # Respondent profile (if stored as ObjectId reference)
+        try:
+            respondent_oid = disp.get("respondent_id")
+            if respondent_oid:
+                rp = db.user_profiles.find_one({"user_id": respondent_oid})
+                ru = db.users.find_one({"_id": respondent_oid}, {"password_hash": 0})
+                result["respondent_profile"] = mongo_doc_to_dict(rp) if rp else {}
+                result["respondent_user"]    = mongo_doc_to_dict(ru) if ru else {}
+        except Exception:
+            pass
+
+        # Parcel + geography
+        if disp.get("parcel_id"):
+            parcel = db.land_parcels.find_one({"_id": disp["parcel_id"]})
+            if parcel:
+                result["parcel_detail"] = mongo_doc_to_dict(parcel)
+                village = db.villages.find_one({"_id": parcel.get("village_id")})
+                if village:
+                    result["village_name"] = village.get("name", "")
+                    block = db.blocks.find_one({"_id": village.get("block_id")})
+                    if block:
+                        result["block_name"] = block.get("name", "")
+                        district = db.districts.find_one({"_id": block.get("district_id")})
+                        if district:
+                            result["district_name"] = district.get("name", "")
+
+                # Current ownership
+                ownership = db.ownership_records.find_one(
+                    {"parcel_id": disp["parcel_id"], "is_current": True}
+                )
+                if ownership:
+                    op = db.user_profiles.find_one({"user_id": ownership.get("owner_id")})
+                    result["current_owner"] = {
+                        "name":  op.get("full_name", "") if op else "",
+                        "type":  ownership.get("transfer_type", ""),
+                        "deed":  ownership.get("deed_reference", ""),
+                        "date":  ownership.get("acquired_date").isoformat()
+                                 if ownership.get("acquired_date") and
+                                    hasattr(ownership["acquired_date"], "isoformat") else "",
+                    }
+
+                # Previous ownership history
+                prev_ownership = list(
+                    db.ownership_records.find({"parcel_id": disp["parcel_id"]})
+                    .sort("acquired_date", -1).limit(5)
+                )
+                result["ownership_history"] = [mongo_doc_to_dict(o) for o in prev_ownership]
+
+        # Uploaded documents
+        doc_ids = disp.get("document_ids", [])
+        if doc_ids:
+            docs = list(db.land_documents.find(
+                {"_id": {"$in": [ObjectId(str(d)) for d in doc_ids]}}
+            ))
+            result["documents"] = [mongo_doc_to_dict(d) for d in docs]
+        else:
+            result["documents"] = []
+
+        # Dispute history
+        history = list(
+            db.dispute_history.find({"dispute_id": disp["_id"]})
+            .sort("changed_at", 1)
+        )
+        result["history"] = [mongo_doc_to_dict(h) for h in history]
+
+        # Case messages (public only for citizen)
+        msg_q = {"app_type": "dispute", "app_id": str(disp["_id"])}
+        if not is_officer:
+            msg_q["is_internal"] = False
+        messages = list(db.case_messages.find(msg_q).sort("sent_at", 1))
+        result["messages"] = [mongo_doc_to_dict(m) for m in messages]
+
+        # Case remarks (public only for citizen)
+        rem_q = {"app_type": "dispute", "app_id": str(disp["_id"])}
+        if not is_officer:
+            rem_q["is_public"] = True
+        remarks = list(db.case_remarks.find(rem_q).sort("created_at", 1))
+        result["remarks"] = [mongo_doc_to_dict(r) for r in remarks]
+
+        # Strip internal_remarks from result for citizens
+        if not is_officer:
+            result.pop("internal_remarks", None)
+
+        return success(data=result)

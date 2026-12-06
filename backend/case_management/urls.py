@@ -10,6 +10,8 @@ urlpatterns = [
     path("govt-land-record/",                      views.GovtLandRecordSearchView.as_view()),
     # Mutation enriched detail for officer
     path("mutation/<str:mutation_id>/detail/",     views.MutationOfficerDetailView.as_view()),
+    # Dispute enriched detail for officer
+    path("dispute/<str:dispute_id>/detail/",       views.DisputeOfficerDetailView.as_view()),
     # Case messaging
     path("<str:app_type>/<str:app_id>/messages/",  views.CaseMessageListView.as_view()),
     # Case remarks / officer findings

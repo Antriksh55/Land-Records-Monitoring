@@ -4,6 +4,7 @@
  * Officers: investigate/resolve
  */
 import React, { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import Navbar from "../components/Dashboard/Navbar";
 import { listDisputes, fileDispute, updateDispute, getDisputeTypes } from "../api/disputes";
 import { getDocRequirements } from "../api/docRequirements";
@@ -75,6 +76,7 @@ const DISPUTE_FIELDS = {
 
 export default function DisputesPage() {
   const { user } = useAuthStore();
+  const navigate  = useNavigate();
   const isCitizen = user?.role === "citizen";
   const isOfficer = ["revenue_officer", "district_collector", "admin"].includes(user?.role);
 
@@ -363,19 +365,27 @@ export default function DisputesPage() {
               </thead>
               <tbody>
                 {disputes.map(d => (
-                  <tr key={d._id} style={S.tr}>
-                    <td style={S.td}>{d.dispute_id}</td>
+                  <tr key={d._id} style={{ ...S.tr, cursor: "pointer" }}
+                    onClick={() => navigate(`/disputes/${d._id}`)}>
+                    <td style={S.td}>
+                      <span style={{ color: "#1a365d", fontWeight: 600, fontSize: "0.82rem" }}>{d.dispute_id}</span>
+                    </td>
                     <td style={S.td}><span style={{ textTransform: "capitalize" }}>{d.dispute_type?.replace(/_/g," ")}</span></td>
                     <td style={S.td}><span style={{ ...S.badge, background: STATUS_COLORS[d.status] || "#6b7280" }}>{d.status?.replace(/_/g," ")}</span></td>
                     <td style={S.td}>{d.filed_at ? new Date(d.filed_at).toLocaleDateString("en-IN") : "—"}</td>
                     <td style={S.td}><code style={{ fontSize: "0.75rem" }}>{d.tracking_id || "—"}</code></td>
-                    <td style={S.td}>
-                      {isOfficer && d.status === "open" && (
-                        <button style={S.actionBtn} onClick={() => handleStatusUpdate(d._id, "under_investigation")}>Investigate</button>
-                      )}
-                      {isOfficer && d.status === "under_investigation" && (
-                        <button style={{ ...S.actionBtn, background: "#2d6a4f" }} onClick={() => handleStatusUpdate(d._id, "resolved")}>Resolve</button>
-                      )}
+                    <td style={S.td} onClick={e => e.stopPropagation()}>
+                      <div style={{ display: "flex", gap: "0.3rem", flexWrap: "wrap" }}>
+                        <button style={S.viewBtn} onClick={() => navigate(`/disputes/${d._id}`)}>
+                          🔍 Details
+                        </button>
+                        {isOfficer && d.status === "open" && (
+                          <button style={S.actionBtn} onClick={() => handleStatusUpdate(d._id, "under_investigation")}>Investigate</button>
+                        )}
+                        {isOfficer && d.status === "under_investigation" && (
+                          <button style={{ ...S.actionBtn, background: "#2d6a4f" }} onClick={() => handleStatusUpdate(d._id, "resolved")}>Resolve</button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -434,6 +444,7 @@ const S = {
   tr: { borderBottom: "1px solid #f3f4f6" },
   td: { padding: "0.65rem 0.75rem", fontSize: "0.825rem" },
   badge: { color: "#fff", padding: "2px 8px", borderRadius: 12, fontSize: "0.75rem" },
+  viewBtn: { padding: "3px 9px", background: "#eff6ff", color: "#1d4ed8", border: "1px solid #bfdbfe", borderRadius: 4, cursor: "pointer", fontSize: "0.78rem", fontWeight: 600 },
   actionBtn: { padding: "3px 8px", background: "#1a365d", color: "#fff", border: "none", borderRadius: 4, cursor: "pointer", fontSize: "0.8rem" },
   pagination: { display: "flex", justifyContent: "center", alignItems: "center", padding: "0.75rem", fontSize: "0.875rem" },
   pageBtn: { padding: "0.3rem 0.75rem", border: "1px solid #d1d5db", borderRadius: 4, cursor: "pointer", background: "#fff" },
