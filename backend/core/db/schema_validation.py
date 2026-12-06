@@ -69,7 +69,10 @@ VALIDATORS = {
                 "applicant_id": {"bsonType": "objectId"},
                 "mutation_type": {
                     "bsonType": "string",
-                    "enum": ["sale", "inheritance", "gift", "court_order", "partition"],
+                    "enum": [
+                        "sale", "inheritance", "gift", "court_order", "partition",
+                        "will", "family_settlement", "relinquishment", "land_record_correction"
+                    ],
                 },
                 "status": {
                     "bsonType": "string",

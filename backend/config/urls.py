@@ -35,4 +35,8 @@ urlpatterns = [
 
     # Escalation engine
     path("api/escalations/", include("escalations.urls")),
+
+    # Core utilities — document requirements
+    path("api/core/doc-requirements/",
+         __import__("core.views.document_requirements_api", fromlist=["DocumentRequirementsView"]).DocumentRequirementsView.as_view()),
 ]

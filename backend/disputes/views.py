@@ -14,12 +14,9 @@ class DisputeListView(APIView):
     def get(self, request):
         params = request.query_params
         role = request.user.role
-
-        # Citizens see only their own disputes
         complainant_id = None
         if role == "citizen":
             complainant_id = str(request.user.pk)
-
         result = DisputeService.list_disputes(
             status=params.get("status"),
             parcel_id=params.get("parcel_id"),
@@ -31,15 +28,17 @@ class DisputeListView(APIView):
 
     def post(self, request):
         d = request.data
-        required = ["parcel_id", "respondent_id", "dispute_type", "description"]
+        required = ["parcel_id", "dispute_type", "description"]
         missing = [f for f in required if not d.get(f)]
         if missing:
             return error(f"Missing fields: {', '.join(missing)}")
+        # respondent_id defaults to applicant if not provided
+        respondent_id = d.get("respondent_id", str(request.user.pk))
         try:
             dispute = DisputeService.file_dispute(
                 parcel_id=d["parcel_id"],
                 complainant_id=str(request.user.pk),
-                respondent_id=d["respondent_id"],
+                respondent_id=respondent_id,
                 dispute_type=d["dispute_type"],
                 description=d["description"],
                 document_ids=d.get("document_ids", []),
@@ -53,12 +52,10 @@ class DisputeDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, dispute_id):
-        # Officers see internal remarks; citizens do not
         is_officer = request.user.role in ("revenue_officer", "district_collector", "admin")
         dispute = DisputeService.get_dispute(dispute_id, include_internal=is_officer)
         if not dispute:
             return not_found()
-        # Citizen can only view their own dispute
         if request.user.role == "citizen":
             if dispute.get("complainant_id") != str(request.user.pk):
                 return forbidden("You can only view your own disputes.")
@@ -67,11 +64,9 @@ class DisputeDetailView(APIView):
     def patch(self, request, dispute_id):
         if not request.user.has_role("revenue_officer", "district_collector", "admin"):
             return forbidden()
-
         d = request.data
         if not d.get("status"):
             return error("'status' is required.")
-
         try:
             dispute = DisputeService.update_status(
                 dispute_id=dispute_id,
@@ -80,7 +75,6 @@ class DisputeDetailView(APIView):
                 public_remarks=d.get("public_remarks", d.get("remarks", "")),
                 internal_remarks=d.get("internal_remarks", ""),
             )
-            # Strip internal from response (officer gets both via GET)
             return success(data=dispute, message="Dispute updated.")
         except PermissionError as exc:
             return forbidden(str(exc))
@@ -96,3 +90,23 @@ class DisputeHistoryView(APIView):
         is_officer = request.user.role in ("revenue_officer", "district_collector", "admin")
         history = DisputeService.get_history(dispute_id, include_internal=is_officer)
         return success(data=history)
+
+
+class DisputeTypesView(APIView):
+    """GET /api/disputes/types/ — list all 10 dispute types."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        types = [
+            {"value": "ownership",               "label": "Ownership Dispute",            "icon": "building"},
+            {"value": "encroachment",             "label": "Illegal Land Encroachment",   "icon": "warning"},
+            {"value": "family_property",          "label": "Family Property Dispute",     "icon": "people"},
+            {"value": "boundary",                 "label": "Boundary Dispute",            "icon": "ruler"},
+            {"value": "fraudulent_mutation",      "label": "Fraudulent Mutation",         "icon": "alert"},
+            {"value": "possession",               "label": "Possession Dispute",          "icon": "key"},
+            {"value": "government_encroachment",  "label": "Govt Land Encroachment",      "icon": "govt"},
+            {"value": "land_record_manipulation", "label": "Land Record Manipulation",    "icon": "doc"},
+            {"value": "double_registration",      "label": "Double Registration",         "icon": "copy"},
+            {"value": "right_of_way",             "label": "Right of Way Dispute",        "icon": "road"},
+        ]
+        return success(data=types)

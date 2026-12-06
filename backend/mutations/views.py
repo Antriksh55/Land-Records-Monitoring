@@ -1,4 +1,4 @@
-"""Mutation API views — with maker-checker and jurisdiction enforcement."""
+"""Mutation API views — all 9 types, maker-checker, jurisdiction enforcement."""
 
 from datetime import datetime
 from rest_framework.views import APIView
@@ -9,6 +9,11 @@ from accounts.permissions import IsRevenueOfficer, parcel_in_officer_jurisdictio
 from core.utils.responses import success, created, error, not_found, forbidden
 from core.db.connection import get_db
 from bson import ObjectId
+
+ALL_MUTATION_TYPES = [
+    "sale", "inheritance", "gift", "court_order", "partition",
+    "will", "family_settlement", "relinquishment", "land_record_correction"
+]
 
 
 class MutationListView(APIView):
@@ -36,49 +41,66 @@ class MutationListView(APIView):
 
     def post(self, request):
         d = request.data
-        required = ["parcel_id", "mutation_type", "new_owner_id", "deed_reference", "transaction_date"]
-        missing = [f for f in required if not d.get(f)]
-        if missing:
-            return error(f"Missing fields: {', '.join(missing)}")
+
+        # mutation_type is mandatory; new_owner_id is optional for some types
+        mutation_type = d.get("mutation_type", "")
+        if mutation_type not in ALL_MUTATION_TYPES:
+            return error(f"Invalid mutation_type. Allowed: {ALL_MUTATION_TYPES}")
+
+        # For land_record_correction, new_owner_id is not required
+        new_owner_id = d.get("new_owner_id", "")
+        if mutation_type not in ("land_record_correction",) and not new_owner_id:
+            return error("new_owner_id is required for this mutation type.")
+
+        # deed_reference and transaction_date required for most types
+        deed_reference = d.get("deed_reference", "").strip()
+        txn_date_str   = d.get("transaction_date", "")
+
         try:
-            txn_date = datetime.fromisoformat(d["transaction_date"])
+            txn_date = datetime.fromisoformat(txn_date_str) if txn_date_str else datetime.now()
         except ValueError:
             return error("transaction_date must be ISO-8601 format.")
 
         # Validate parcel exists
+        parcel_id = d.get("parcel_id", "")
+        if not parcel_id:
+            return error("parcel_id is required.")
+
         db = get_db()
         parcel = None
-        try:
-            parcel = db.land_parcels.find_one({"_id": ObjectId(d["parcel_id"])})
-        except Exception:
-            pass
+        if len(str(parcel_id)) == 24:
+            try:
+                parcel = db.land_parcels.find_one({"_id": ObjectId(parcel_id)})
+            except Exception:
+                pass
         if not parcel:
-            parcel = db.land_parcels.find_one({"parcel_id": d["parcel_id"]})
+            parcel = db.land_parcels.find_one({"parcel_id": parcel_id})
         if not parcel:
             return error("Parcel not found.", status_code=404)
 
-        # Block submission if an active dispute exists on the parcel
+        # Block if active dispute exists
         active_dispute = db.land_disputes.find_one({
             "parcel_id": parcel["_id"],
-            "status": {"$in": ["open", "under_investigation"]}
+            "status": {"$in": ["open", "under_investigation"]},
         })
         if active_dispute:
             return error(
-                "A mutation cannot be submitted while an active dispute exists on this parcel. "
-                f"Dispute ID: {active_dispute.get('dispute_id', '')}",
-                status_code=409
+                f"A mutation cannot be submitted while dispute {active_dispute.get('dispute_id','')} is active on this parcel.",
+                status_code=409,
             )
 
         try:
             mutation = MutationService.submit_mutation(
                 parcel_id=str(parcel["_id"]),
                 applicant_id=str(request.user.pk),
-                mutation_type=d["mutation_type"],
-                new_owner_id=d["new_owner_id"],
-                deed_reference=d["deed_reference"],
+                mutation_type=mutation_type,
+                new_owner_id=new_owner_id or "",
+                deed_reference=deed_reference,
                 transaction_date=txn_date,
                 documents=d.get("document_ids", []),
                 remarks=d.get("remarks", ""),
+                form_answers=d.get("form_answers", {}),
+                type_specific_data=d.get("type_specific_data", {}),
             )
             return created(data=mutation, message="Mutation request submitted.")
         except ValueError as exc:
@@ -92,7 +114,6 @@ class MutationDetailView(APIView):
         mutation = MutationService.get_mutation(mutation_id)
         if not mutation:
             return not_found("Mutation request not found.")
-
         # Citizens can only see their own
         if request.user.role == "citizen":
             if mutation.get("applicant_id") != str(request.user.pk):
@@ -100,7 +121,6 @@ class MutationDetailView(APIView):
         return success(data=mutation)
 
     def patch(self, request, mutation_id):
-        # Must be an officer or admin
         if not request.user.has_role("revenue_officer", "district_collector", "admin"):
             return forbidden()
 
@@ -109,7 +129,6 @@ class MutationDetailView(APIView):
         if not new_status:
             return error("'status' is required.")
 
-        # Jurisdiction check: verify the mutation's parcel is in this officer's jurisdiction
         mutation = MutationService.get_mutation(mutation_id)
         if not mutation:
             return not_found()
@@ -117,9 +136,7 @@ class MutationDetailView(APIView):
         db = get_db()
         parcel = db.land_parcels.find_one({"_id": ObjectId(mutation["parcel_id"])})
         if parcel and not parcel_in_officer_jurisdiction(parcel, request.user):
-            return forbidden(
-                "You do not have jurisdiction over the parcel associated with this mutation."
-            )
+            return forbidden("You do not have jurisdiction over this parcel's mutation.")
 
         try:
             updated = MutationService.review_mutation(
@@ -139,7 +156,6 @@ class MutationHistoryView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, mutation_id):
-        # Citizens can only view history of their own mutations
         if request.user.role == "citizen":
             mutation = MutationService.get_mutation(mutation_id)
             if not mutation or mutation.get("applicant_id") != str(request.user.pk):
@@ -149,10 +165,6 @@ class MutationHistoryView(APIView):
 
 
 class FlagConflictView(APIView):
-    """
-    POST /api/mutations/<id>/flag-conflict/
-    Officers can flag a conflict of interest, forcing reassignment.
-    """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, mutation_id):
@@ -161,7 +173,6 @@ class FlagConflictView(APIView):
         reason = request.data.get("reason", "").strip()
         if not reason:
             return error("A conflict reason is required.")
-
         db = get_db()
         db.mutation_requests.update_one(
             {"_id": ObjectId(mutation_id)},
@@ -172,3 +183,85 @@ class FlagConflictView(APIView):
             }}
         )
         return success(message="Conflict of interest flagged. Mutation requires reassignment.")
+
+
+class MutationTypesView(APIView):
+    """GET /api/mutations/types/ — list all supported mutation types with display info."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        types = [
+            {"value": "sale",                  "label": "Sale / Purchase",          "icon": "🏠"},
+            {"value": "inheritance",           "label": "Inheritance / Succession", "icon": "👨‍👩‍👧"},
+            {"value": "gift",                  "label": "Gift Deed",                "icon": "🎁"},
+            {"value": "partition",             "label": "Partition",                "icon": "⚖️"},
+            {"value": "will",                  "label": "Will / Testament",         "icon": "📜"},
+            {"value": "court_order",           "label": "Court Order",              "icon": "🏛️"},
+            {"value": "family_settlement",     "label": "Family Settlement",        "icon": "🤝"},
+            {"value": "relinquishment",        "label": "Relinquishment",           "icon": "✋"},
+            {"value": "land_record_correction","label": "Land Record Correction",   "icon": "✏️"},
+        ]
+        return success(data=types)
+
+
+class RequestDocumentView(APIView):
+    """
+    POST /api/mutations/<id>/request-document/
+    Officer requests an additional document from the citizen.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, mutation_id):
+        if not request.user.has_role("revenue_officer", "district_collector", "admin"):
+            return forbidden()
+        d = request.data
+        doc_name = d.get("document_name", "").strip()
+        reason   = d.get("reason", "").strip()
+        deadline = d.get("deadline_days", 7)
+        if not doc_name or not reason:
+            return error("document_name and reason are required.")
+
+        db = get_db()
+        mutation = db.mutation_requests.find_one({"_id": ObjectId(mutation_id)})
+        if not mutation:
+            return not_found()
+
+        from datetime import timezone, timedelta
+        now = datetime.now(timezone.utc)
+        deadline_at = now + timedelta(days=int(deadline))
+
+        request_entry = {
+            "document_name": doc_name,
+            "reason": reason,
+            "requested_by": str(request.user.pk),
+            "requested_at": now,
+            "deadline_at": deadline_at,
+            "status": "pending",
+        }
+
+        db.mutation_requests.update_one(
+            {"_id": ObjectId(mutation_id)},
+            {
+                "$set":  {"status": "under_review", "updated_at": now},
+                "$push": {"document_requests": request_entry},
+            }
+        )
+        # Notify citizen
+        db.notifications.insert_one({
+            "user_id":    mutation["applicant_id"],
+            "title":      "Document Required for Your Mutation Application",
+            "message":    f"Your mutation {mutation.get('application_id','')} needs '{doc_name}'. Reason: {reason}. Deadline: {deadline_at.strftime('%d %b %Y')}.",
+            "ref_type":   "mutation",
+            "ref_id":     mutation_id,
+            "is_read":    False,
+            "created_at": now,
+        })
+        # History
+        db.mutation_history.insert_one({
+            "mutation_id": ObjectId(mutation_id),
+            "status":      "document_requested",
+            "changed_by":  ObjectId(str(request.user.pk)),
+            "remarks":     f"Requested document: {doc_name}. Reason: {reason}",
+            "changed_at":  now,
+        })
+        return success(message=f"Document request sent to citizen.")

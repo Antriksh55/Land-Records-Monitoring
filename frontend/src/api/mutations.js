@@ -12,3 +12,8 @@ export const reviewMutation = (id, status, remarks) =>
 
 export const getMutationHistory = (id) =>
   client.get(`/mutations/${id}/history/`);
+
+export const getMutationTypes = () => client.get("/mutations/types/");
+
+export const requestDocument = (id, data) =>
+  client.post(`/mutations/${id}/request-document/`, data);

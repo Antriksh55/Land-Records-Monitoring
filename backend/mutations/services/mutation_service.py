@@ -53,7 +53,16 @@ class MutationService:
         transaction_date: datetime,
         documents: list = None,
         remarks: str = "",
+        form_answers: dict = None,
+        type_specific_data: dict = None,
     ) -> dict:
+        ALLOWED_TYPES = {
+            "sale", "inheritance", "gift", "court_order", "partition",
+            "will", "family_settlement", "relinquishment", "land_record_correction"
+        }
+        if mutation_type not in ALLOWED_TYPES:
+            raise ValueError(f"Invalid mutation_type '{mutation_type}'. Allowed: {ALLOWED_TYPES}")
+
         db = get_db()
         application_id = generate_application_id("MUT")
         tracking_id = generate_tracking_id("mutation")
@@ -65,12 +74,14 @@ class MutationService:
             "parcel_id": ObjectId(parcel_id),
             "applicant_id": ObjectId(applicant_id),
             "mutation_type": mutation_type,
-            "new_owner_id": ObjectId(new_owner_id),
+            "new_owner_id": ObjectId(new_owner_id) if new_owner_id else None,
             "deed_reference": deed_reference,
             "transaction_date": transaction_date,
             "document_ids": [ObjectId(d) for d in (documents or [])],
             "status": "pending",
             "remarks": remarks,
+            "form_answers": form_answers or {},          # conditional Q&A
+            "type_specific_data": type_specific_data or {},  # buyer/seller etc
             "submitted_at": now,
             "updated_at": now,
         }
