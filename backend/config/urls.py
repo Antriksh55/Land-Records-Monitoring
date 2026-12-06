@@ -29,4 +29,7 @@ urlpatterns = [
 
     # Analytics
     path("api/analytics/", include("analytics.urls")),
+
+    # Public read-only (no authentication required)
+    path("api/public/", include("public_api.urls")),
 ]

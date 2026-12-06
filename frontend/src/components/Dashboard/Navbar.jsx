@@ -1,39 +1,93 @@
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuthStore } from "../../store/authStore";
-import { logout } from "../../api/auth";
+import { logout as apiLogout } from "../../api/auth";
+
+const ROLE_LABELS = {
+  admin: "Admin",
+  district_collector: "District Collector",
+  revenue_officer: "Revenue Officer",
+  surveyor: "Surveyor",
+  citizen: "Citizen",
+  viewer: "Viewer",
+};
+
+const ROLE_COLORS = {
+  admin: "#7c3aed",
+  district_collector: "#0369a1",
+  revenue_officer: "#0f766e",
+  surveyor: "#b45309",
+  citizen: "#2d6a4f",
+  viewer: "#6b7280",
+};
 
 export default function Navbar() {
   const navigate = useNavigate();
-  const { user, refreshToken, logout: clearAuth } = useAuthStore();
+  const location = useLocation();
+  const { user, refreshToken, logout: storeLogout } = useAuthStore();
 
   const handleLogout = async () => {
     try {
-      await logout(refreshToken);
+      await apiLogout(refreshToken);
+    } catch {
+      // Ignore — always clear local state
     } finally {
-      clearAuth();
-      navigate("/login");
+      storeLogout();
+      navigate("/login", { replace: true });
     }
   };
 
+  const isActive = (path) => location.pathname === path;
+
+  const navLink = (to, label) => (
+    <Link
+      key={to}
+      to={to}
+      style={{
+        ...styles.link,
+        ...(isActive(to) ? styles.linkActive : {}),
+      }}
+    >
+      {label}
+    </Link>
+  );
+
+  const role = user?.role || "citizen";
+
   return (
     <nav style={styles.nav}>
-      <div style={styles.brand}>
-        <Link to="/" style={styles.brandLink}>🗺 Land Records</Link>
-      </div>
+      {/* Brand */}
+      <Link to="/" style={styles.brand}>🗺 Land Records</Link>
+
+      {/* Navigation links */}
       <div style={styles.links}>
-        <Link to="/" style={styles.link}>Dashboard</Link>
-        <Link to="/map" style={styles.link}>Map</Link>
-        <Link to="/parcels" style={styles.link}>Parcels</Link>
-        <Link to="/mutations" style={styles.link}>Mutations</Link>
-        <Link to="/disputes" style={styles.link}>Disputes</Link>
-        <Link to="/surveys" style={styles.link}>Surveys</Link>
-        <Link to="/documents" style={styles.link}>Documents</Link>
+        {navLink("/dashboard", "Dashboard")}
+        {navLink("/map", "Map")}
+        {navLink("/parcels", "Parcels")}
+        {navLink("/mutations", "Mutations")}
+        {navLink("/disputes", "Disputes")}
+        {navLink("/surveys", "Surveys")}
+        {navLink("/documents", "Documents")}
       </div>
-      <div style={styles.user}>
-        <span style={styles.userLabel}>{user?.email || ""}</span>
-        <span style={styles.role}>{user?.role || ""}</span>
-        <button onClick={handleLogout} style={styles.logoutBtn}>Logout</button>
+
+      {/* User info */}
+      <div style={styles.userArea}>
+        <Link to="/profile" style={styles.userInfo}>
+          <span style={styles.userName}>
+            {user?.full_name || user?.username || user?.email || ""}
+          </span>
+          <span
+            style={{
+              ...styles.roleBadge,
+              background: ROLE_COLORS[role] || "#6b7280",
+            }}
+          >
+            {ROLE_LABELS[role] || role}
+          </span>
+        </Link>
+        <button onClick={handleLogout} style={styles.logoutBtn}>
+          Logout
+        </button>
       </div>
     </nav>
   );
@@ -43,31 +97,80 @@ const styles = {
   nav: {
     display: "flex",
     alignItems: "center",
-    padding: "0.75rem 1.5rem",
+    padding: "0 1.5rem",
+    height: 54,
     background: "#1a365d",
-    color: "#fff",
     gap: "1rem",
+    position: "sticky",
+    top: 0,
+    zIndex: 100,
+    boxShadow: "0 2px 8px rgba(0,0,0,0.25)",
   },
-  brand: { marginRight: "1.5rem" },
-  brandLink: { color: "#fff", textDecoration: "none", fontSize: "1.1rem", fontWeight: 700 },
-  links: { display: "flex", gap: "1rem", flex: 1 },
-  link: { color: "#cbd5e0", textDecoration: "none", fontSize: "0.9rem" },
-  user: { display: "flex", alignItems: "center", gap: "0.5rem" },
-  userLabel: { fontSize: "0.85rem", color: "#e2e8f0" },
-  role: {
-    background: "#2d6a4f",
+  brand: {
+    color: "#fff",
+    textDecoration: "none",
+    fontSize: "1.05rem",
+    fontWeight: 700,
+    whiteSpace: "nowrap",
+    marginRight: "0.5rem",
+  },
+  links: {
+    display: "flex",
+    gap: "0.25rem",
+    flex: 1,
+    overflowX: "auto",
+  },
+  link: {
+    color: "#cbd5e0",
+    textDecoration: "none",
+    fontSize: "0.875rem",
+    padding: "0.35rem 0.65rem",
+    borderRadius: 5,
+    whiteSpace: "nowrap",
+    transition: "background 0.15s, color 0.15s",
+  },
+  linkActive: {
+    background: "rgba(255,255,255,0.15)",
+    color: "#fff",
+    fontWeight: 600,
+  },
+  userArea: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.75rem",
+    flexShrink: 0,
+  },
+  userInfo: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.5rem",
+    textDecoration: "none",
+    cursor: "pointer",
+  },
+  userName: {
+    color: "#e2e8f0",
+    fontSize: "0.85rem",
+    maxWidth: 140,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  roleBadge: {
     color: "#fff",
     borderRadius: 4,
     padding: "2px 8px",
-    fontSize: "0.75rem",
+    fontSize: "0.72rem",
+    fontWeight: 600,
+    whiteSpace: "nowrap",
   },
   logoutBtn: {
     background: "#e53e3e",
     color: "#fff",
     border: "none",
-    borderRadius: 4,
-    padding: "4px 10px",
+    borderRadius: 5,
+    padding: "5px 12px",
     cursor: "pointer",
-    fontSize: "0.85rem",
+    fontSize: "0.82rem",
+    fontWeight: 600,
   },
 };

@@ -6,7 +6,7 @@ Configuration is read from Django settings (which reads environment variables).
 """
 
 import logging
-import threading
+import threading    
 from typing import Optional
 
 from pymongo import MongoClient
