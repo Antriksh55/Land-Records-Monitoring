@@ -121,17 +121,19 @@ class SecurityAlertsView(APIView):
 
 
 class AuditLogFullView(APIView):
-    """Full audit log — admin oversight use only."""
+    """Full audit log — admin oversight use only. Supports search by user, role, risk, date."""
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
         params = request.query_params
         result = AnalyticsService.audit_log_full(
-            role_filter=params.get("role"),
-            risk_filter=params.get("risk"),
-            days=int(params.get("days", 7)),
-            page=int(params.get("page", 1)),
-            page_size=int(params.get("page_size", 50)),
+            role_filter  = params.get("role"),
+            risk_filter  = params.get("risk"),
+            action_filter= params.get("action"),
+            user_filter  = params.get("username"),
+            days         = int(params.get("days", 7)),
+            page         = int(params.get("page", 1)),
+            page_size    = int(params.get("page_size", 50)),
         )
         return success(data=result)
 

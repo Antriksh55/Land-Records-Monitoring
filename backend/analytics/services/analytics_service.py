@@ -86,22 +86,38 @@ class AnalyticsService:
     @staticmethod
     def oversight_summary() -> dict:
         db = get_db()
-        since_7d = datetime.now(timezone.utc) - timedelta(days=7)
+        since_7d  = datetime.now(timezone.utc) - timedelta(days=7)
         since_30d = datetime.now(timezone.utc) - timedelta(days=30)
+        since_1h  = datetime.now(timezone.utc) - timedelta(hours=1)
+
+        # Bulk approval anomaly: any single officer who approved/rejected >10 in 1 hour
+        bulk_anomaly = 0
+        pipeline = [
+            {"$match": {"status": {"$in": ["approved","rejected"]}, "reviewed_at": {"$gte": since_1h}}},
+            {"$group": {"_id": "$reviewed_by", "count": {"$sum": 1}}},
+            {"$match": {"count": {"$gt": 10}}},
+        ]
+        bulk_anomaly = len(list(db.mutation_requests.aggregate(pipeline)))
+
         return {
             "total_audit_entries":          db.audit_logs.count_documents({}),
             "high_risk_actions_7d":         db.audit_logs.count_documents({"risk_level": {"$in": ["HIGH","CRITICAL"]}, "timestamp": {"$gte": since_7d}}),
             "critical_actions_7d":          db.audit_logs.count_documents({"risk_level": "CRITICAL", "timestamp": {"$gte": since_7d}}),
             "unauthorized_attempts_7d":     db.audit_logs.count_documents({"status_code": {"$in": [401, 403]}, "timestamp": {"$gte": since_7d}}),
+            "failed_logins_7d":             db.audit_logs.count_documents({"action": "LOGIN_FAILED", "timestamp": {"$gte": since_7d}}),
             "open_security_alerts":         db.security_alerts.count_documents({"resolved": False}),
             "critical_alerts":              db.security_alerts.count_documents({"risk_level": "CRITICAL", "resolved": False}),
+            "brute_force_alerts_7d":        db.security_alerts.count_documents({"alert_type": "brute_force_attempt", "created_at": {"$gte": since_7d}}),
             "admin_actions_7d":             db.audit_logs.count_documents({"actor_role": "admin", "timestamp": {"$gte": since_7d}}),
             "dc_actions_7d":                db.audit_logs.count_documents({"actor_role": "district_collector", "timestamp": {"$gte": since_7d}}),
             "officer_actions_7d":           db.audit_logs.count_documents({"actor_role": "revenue_officer", "timestamp": {"$gte": since_7d}}),
+            "surveyor_actions_7d":          db.audit_logs.count_documents({"actor_role": "surveyor", "timestamp": {"$gte": since_7d}}),
             "mutations_approved_30d":       db.mutation_requests.count_documents({"status": "approved", "updated_at": {"$gte": since_30d}}),
             "mutations_rejected_30d":       db.mutation_requests.count_documents({"status": "rejected", "updated_at": {"$gte": since_30d}}),
             "ownership_changes_30d":        db.ownership_records.count_documents({"created_at": {"$gte": since_30d}}),
-            "privilege_changes_7d":         db.audit_logs.count_documents({"risk_level": "CRITICAL", "timestamp": {"$gte": since_7d}}),
+            "privilege_changes_7d":         db.audit_logs.count_documents({"action": "ROLE_CHANGE", "timestamp": {"$gte": since_7d}}),
+            "account_deactivations_7d":     db.audit_logs.count_documents({"action": "ACCOUNT_DEACTIVATED", "timestamp": {"$gte": since_7d}}),
+            "bulk_approval_anomalies":      bulk_anomaly,
             "overdue_mutations":            db.mutation_requests.count_documents({
                 "status": {"$in": ["pending", "under_review"]},
                 "submitted_at": {"$lte": datetime.now(timezone.utc) - timedelta(days=30)}
@@ -125,8 +141,9 @@ class AnalyticsService:
 
     @staticmethod
     def audit_log_full(role_filter: str = None, risk_filter: str = None,
+                       action_filter: str = None, user_filter: str = None,
                        days: int = 7, page: int = 1, page_size: int = 50) -> dict:
-        """Full audit log for oversight dashboard."""
+        """Full audit log for oversight dashboard — searchable."""
         db = get_db()
         from core.utils.serializers import mongo_doc_to_dict
         since = datetime.now(timezone.utc) - timedelta(days=days)
@@ -135,6 +152,10 @@ class AnalyticsService:
             query["actor_role"] = role_filter
         if risk_filter:
             query["risk_level"] = risk_filter
+        if action_filter:
+            query["action"] = {"$regex": action_filter, "$options": "i"}
+        if user_filter:
+            query["actor_username"] = {"$regex": user_filter, "$options": "i"}
         total = db.audit_logs.count_documents(query)
         skip  = (page - 1) * page_size
         docs  = list(db.audit_logs.find(query).sort("timestamp", -1).skip(skip).limit(page_size))

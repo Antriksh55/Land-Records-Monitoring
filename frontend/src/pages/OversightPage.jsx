@@ -19,7 +19,7 @@ export default function OversightPage() {
   const [alerts,    setAlerts]    = useState([]);
   const [auditLog,  setAuditLog]  = useState([]);
   const [auditTotal, setAuditTotal] = useState(0);
-  const [filters,   setFilters]   = useState({ role: "", risk: "", days: 7, page: 1 });
+  const [filters,   setFilters]   = useState({ role: "", risk: "", days: 7, page: 1, username: "", action: "" });
   const [loading,   setLoading]   = useState(false);
 
   if (user?.role !== "admin") {
@@ -32,7 +32,7 @@ export default function OversightPage() {
       const [ov, al, alog] = await Promise.all([
         getOversightSummary(),
         getSecurityAlerts(false, 1),
-        getFullAuditLog({ role: filters.role || undefined, risk: filters.risk || undefined, days: filters.days, page: filters.page }),
+        getFullAuditLog({ role: filters.role || undefined, risk: filters.risk || undefined, action: filters.action || undefined, username: filters.username || undefined, days: filters.days, page: filters.page }),
       ]);
       setSummary(ov.data.data);
       setAlerts(al.data.data.results || []);
@@ -63,18 +63,24 @@ export default function OversightPage() {
         {summary && (
           <div style={S.grid}>
             {[
-              ["Total Audit Entries",    summary.total_audit_entries,          "#374151"],
-              ["High Risk (7d)",         summary.high_risk_actions_7d,         "#d97706"],
-              ["Critical (7d)",          summary.critical_actions_7d,          "#7c3aed"],
-              ["Unauth Attempts (7d)",   summary.unauthorized_attempts_7d,     "#e53e3e"],
-              ["Open Security Alerts",   summary.open_security_alerts,         "#dc2626"],
-              ["Overdue Mutations",      summary.overdue_mutations,            "#b45309"],
-              ["Admin Actions (7d)",     summary.admin_actions_7d,             "#1a365d"],
-              ["DC Actions (7d)",        summary.dc_actions_7d,                "#0369a1"],
-              ["Officer Actions (7d)",   summary.officer_actions_7d,           "#2d6a4f"],
-              ["Mutations Approved (30d)",summary.mutations_approved_30d,      "#2d6a4f"],
-              ["Mutations Rejected (30d)",summary.mutations_rejected_30d,      "#e53e3e"],
-              ["Ownership Changes (30d)", summary.ownership_changes_30d,       "#7c3aed"],
+              ["Total Audit Entries",     summary.total_audit_entries,          "#374151"],
+              ["High Risk (7d)",          summary.high_risk_actions_7d,         "#d97706"],
+              ["Critical (7d)",           summary.critical_actions_7d,          "#7c3aed"],
+              ["Failed Logins (7d)",      summary.failed_logins_7d,             "#e53e3e"],
+              ["Brute Force Alerts (7d)", summary.brute_force_alerts_7d,        "#dc2626"],
+              ["Unauth Attempts (7d)",    summary.unauthorized_attempts_7d,     "#e53e3e"],
+              ["Open Security Alerts",    summary.open_security_alerts,         "#dc2626"],
+              ["Privilege Changes (7d)",  summary.privilege_changes_7d,         "#7c3aed"],
+              ["Account Deactivations",   summary.account_deactivations_7d,     "#b45309"],
+              ["Bulk Approval Anomalies", summary.bulk_approval_anomalies,      "#dc2626"],
+              ["Admin Actions (7d)",      summary.admin_actions_7d,             "#1a365d"],
+              ["DC Actions (7d)",         summary.dc_actions_7d,                "#0369a1"],
+              ["Officer Actions (7d)",    summary.officer_actions_7d,           "#2d6a4f"],
+              ["Surveyor Actions (7d)",   summary.surveyor_actions_7d,          "#059669"],
+              ["Mutations Approved (30d)",summary.mutations_approved_30d,       "#2d6a4f"],
+              ["Mutations Rejected (30d)",summary.mutations_rejected_30d,       "#e53e3e"],
+              ["Ownership Changes (30d)", summary.ownership_changes_30d,        "#7c3aed"],
+              ["Overdue Mutations",       summary.overdue_mutations,            "#b45309"],
             ].map(([label, value, color]) => (
               <div key={label} style={{ ...S.statCard, borderLeft: `4px solid ${color}` }}>
                 <p style={S.statLabel}>{label}</p>
@@ -113,6 +119,8 @@ export default function OversightPage() {
           <div style={S.cardHeader}>
             <h2 style={S.cardTitle}>📋 Audit Log ({auditTotal} entries)</h2>
             <div style={S.filterRow}>
+              <input style={S.sel} placeholder="Username…" value={filters.username || ""}
+                onChange={e => setFilters({...filters, username: e.target.value, page: 1})} />
               <select style={S.sel} value={filters.role} onChange={e => setFilters({...filters, role: e.target.value, page: 1})}>
                 <option value="">All Roles</option>
                 {["admin","district_collector","revenue_officer","surveyor","citizen"].map(r => <option key={r} value={r}>{r}</option>)}
@@ -121,6 +129,8 @@ export default function OversightPage() {
                 <option value="">All Risk</option>
                 {["LOW","MEDIUM","HIGH","CRITICAL"].map(r => <option key={r} value={r}>{r}</option>)}
               </select>
+              <input style={S.sel} placeholder="Action (e.g. LOGIN)" value={filters.action || ""}
+                onChange={e => setFilters({...filters, action: e.target.value, page: 1})} />
               <select style={S.sel} value={filters.days} onChange={e => setFilters({...filters, days: Number(e.target.value), page: 1})}>
                 {[1,7,14,30,90].map(d => <option key={d} value={d}>Last {d}d</option>)}
               </select>

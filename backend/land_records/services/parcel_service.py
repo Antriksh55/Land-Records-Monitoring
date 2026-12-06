@@ -115,17 +115,32 @@ class ParcelService:
 
     @staticmethod
     def update_parcel_status(parcel_object_id: str, status: str, updated_by: str) -> dict:
-        allowed = {"active", "disputed", "under_mutation", "cancelled"}
+        allowed = {"active", "disputed", "under_mutation", "cancelled", "superseded", "archived", "under_correction"}
         if status not in allowed:
             raise ValueError(f"Invalid status '{status}'. Allowed: {allowed}")
         db = get_db()
+        parcel = db.land_parcels.find_one({"_id": ObjectId(parcel_object_id)})
+        if not parcel:
+            raise ValueError("Parcel not found.")
+
+        # Archive previous field values before changing
+        now = datetime.now(timezone.utc)
+        db.parcel_field_history.insert_one({
+            "parcel_id":   ObjectId(parcel_object_id),
+            "field_name":  "status",
+            "old_value":   parcel.get("status"),
+            "new_value":   status,
+            "changed_by":  ObjectId(updated_by),
+            "changed_at":  now,
+        })
+
         db.land_parcels.update_one(
             {"_id": ObjectId(parcel_object_id)},
             {
                 "$set": {
-                    "status": status,
-                    "updated_at": datetime.now(timezone.utc),
-                    "last_updated_by": ObjectId(updated_by),
+                    "status":            status,
+                    "updated_at":        now,
+                    "last_updated_by":   ObjectId(updated_by),
                 }
             },
         )
