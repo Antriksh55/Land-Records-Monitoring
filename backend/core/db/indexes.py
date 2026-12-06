@@ -194,3 +194,14 @@ def create_all_indexes() -> None:
     db.land_disputes.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_disp_overdue")
     db.land_disputes.create_index([("deadline_at", ASCENDING)], sparse=True, name="idx_disp_deadline")
     db.survey_assignments.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_surv_overdue")
+
+    # ── Case management collections ───────────────────────────────────────────
+    db.case_messages.create_index([("app_type", ASCENDING), ("app_id", ASCENDING)], name="idx_msg_app")
+    db.case_messages.create_index([("sent_at", DESCENDING)], name="idx_msg_sent")
+    db.case_messages.create_index([("sender_role", ASCENDING)], name="idx_msg_role")
+    db.case_messages.create_index([("is_read", ASCENDING)], name="idx_msg_read")
+
+    db.case_remarks.create_index([("app_type", ASCENDING), ("app_id", ASCENDING)], name="idx_rem_app")
+    db.case_remarks.create_index([("created_at", DESCENDING)], name="idx_rem_created")
+    db.case_remarks.create_index([("officer_id", ASCENDING)], name="idx_rem_officer")
+    db.case_remarks.create_index([("is_public", ASCENDING)], name="idx_rem_public")

@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "analytics",
     "public_api",
     "escalations",
+    "case_management",
 ]
 
 # ─── Middleware ───────────────────────────────────────────────────────────────

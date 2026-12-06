@@ -5,6 +5,7 @@ import { useAuthStore } from "./store/authStore";
 import LandingPage      from "./pages/LandingPage";
 import PublicMapPage    from "./pages/PublicMapPage";
 import TrackRequestPage from "./pages/TrackRequestPage";
+import MutationDetailPage from "./pages/MutationDetailPage";
 import OversightPage    from "./pages/OversightPage";
 import LoginPage        from "./pages/LoginPage";
 import DashboardPage    from "./pages/DashboardPage";
@@ -74,6 +75,7 @@ export default function App() {
       <Route path="/parcels"   element={<ProtectedRoute><ParcelsPage /></ProtectedRoute>} />
       <Route path="/parcels/:parcelId" element={<ProtectedRoute><ParcelDetailPage /></ProtectedRoute>} />
       <Route path="/mutations" element={<ProtectedRoute><MutationsPage /></ProtectedRoute>} />
+      <Route path="/mutations/:mutationId" element={<ProtectedRoute><MutationDetailPage /></ProtectedRoute>} />
       <Route path="/disputes"  element={<ProtectedRoute><DisputesPage /></ProtectedRoute>} />
       <Route path="/surveys"   element={<ProtectedRoute><SurveysPage /></ProtectedRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />

@@ -36,6 +36,9 @@ urlpatterns = [
     # Escalation engine
     path("api/escalations/", include("escalations.urls")),
 
+    # Case management (messaging, remarks, RO stats, DC escalation)
+    path("api/cases/", include("case_management.urls")),
+
     # Core utilities — document requirements
     path("api/core/doc-requirements/",
          __import__("core.views.document_requirements_api", fromlist=["DocumentRequirementsView"]).DocumentRequirementsView.as_view()),
