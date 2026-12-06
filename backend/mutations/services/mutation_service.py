@@ -24,6 +24,23 @@ from core.utils.id_generator import generate_application_id, generate_tracking_i
 logger = logging.getLogger(__name__)
 
 
+def _notify(db, user_id: str, title: str, message: str, ref_type: str, ref_id: str):
+    """Insert a notification for the given user."""
+    from datetime import datetime, timezone
+    try:
+        db.notifications.insert_one({
+            "user_id": ObjectId(user_id),
+            "title": title,
+            "message": message,
+            "ref_type": ref_type,
+            "ref_id": ref_id,
+            "is_read": False,
+            "created_at": datetime.now(timezone.utc),
+        })
+    except Exception:
+        pass
+
+
 class MutationService:
 
     @staticmethod
@@ -120,12 +137,31 @@ class MutationService:
         if new_status not in allowed:
             raise ValueError(f"Invalid status '{new_status}'.")
 
+        # Reject requires a reason
+        if new_status == "rejected" and not remarks.strip():
+            raise ValueError("A rejection reason is required when rejecting a mutation.")
+
         db = get_db()
         mutation = db.mutation_requests.find_one({"_id": ObjectId(mutation_object_id)})
         if not mutation:
             raise ValueError("Mutation request not found.")
         if mutation["status"] in ("approved", "rejected"):
             raise ValueError(f"Mutation is already {mutation['status']}.")
+
+        # ── MAKER-CHECKER: Prevent self-approval ──────────────────────────────
+        applicant_id = str(mutation.get("applicant_id", ""))
+        if applicant_id == str(reviewed_by):
+            raise PermissionError(
+                "Self-approval is not permitted. The person who submitted this "
+                "mutation cannot approve or reject it."
+            )
+
+        # ── Conflict of interest flag ─────────────────────────────────────────
+        if mutation.get("conflict_of_interest_flag") and new_status == "approved":
+            raise PermissionError(
+                "A conflict of interest has been flagged on this mutation. "
+                "It must be reassigned before approval."
+            )
 
         now = datetime.now(timezone.utc)
 
@@ -137,6 +173,7 @@ class MutationService:
                     "reviewed_by": ObjectId(reviewed_by),
                     "reviewed_at": now,
                     "updated_at": now,
+                    "decision_remarks": remarks,
                 }
             },
         )
@@ -166,12 +203,21 @@ class MutationService:
                 {"_id": mutation["parcel_id"]},
                 {"$set": {"status": "active", "updated_at": now}},
             )
+            # Notify applicant
+            _notify(db, str(mutation["applicant_id"]),
+                    "Mutation Approved",
+                    f"Your mutation request {mutation.get('application_id','')} has been approved.",
+                    "mutation", mutation_object_id)
 
         elif new_status == "rejected":
             db.land_parcels.update_one(
                 {"_id": mutation["parcel_id"]},
                 {"$set": {"status": "active", "updated_at": now}},
             )
+            _notify(db, str(mutation["applicant_id"]),
+                    "Mutation Rejected",
+                    f"Your mutation request {mutation.get('application_id','')} was rejected. Reason: {remarks}",
+                    "mutation", mutation_object_id)
 
         return mongo_doc_to_dict(db.mutation_requests.find_one({"_id": ObjectId(mutation_object_id)}))
 

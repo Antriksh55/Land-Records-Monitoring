@@ -170,6 +170,7 @@ class SurveyService:
         """
         Officer approves a survey — updates the parcel geometry.
         Uses ParcelService.update_geometry which archives the old geometry.
+        Self-approval is blocked: the surveyor who submitted cannot approve.
         """
         db = get_db()
         survey = db.survey_records.find_one({"_id": ObjectId(survey_object_id)})
@@ -177,6 +178,13 @@ class SurveyService:
             raise ValueError("Survey record not found.")
         if survey.get("review_status") != "pending_review":
             raise ValueError("Survey is not in pending_review state.")
+
+        # ── Maker-checker: surveyor cannot approve their own submission ──────
+        if str(survey.get("surveyor_id", "")) == str(approved_by):
+            raise PermissionError(
+                "The surveyor who submitted this survey cannot approve it. "
+                "A different authorized officer must review it."
+            )
 
         from land_records.services.parcel_service import ParcelService
         ParcelService.update_geometry(
@@ -201,4 +209,14 @@ class SurveyService:
             {"_id": survey["assignment_id"]},
             {"$set": {"status": "completed", "completed_at": now}},
         )
+        # Notify surveyor
+        db.notifications.insert_one({
+            "user_id": survey["surveyor_id"],
+            "title": "Survey Approved",
+            "message": f"Your survey {survey.get('survey_id','')} has been approved.",
+            "ref_type": "survey",
+            "ref_id": survey_object_id,
+            "is_read": False,
+            "created_at": now,
+        })
         return mongo_doc_to_dict(db.survey_records.find_one({"_id": ObjectId(survey_object_id)}))

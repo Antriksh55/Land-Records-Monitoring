@@ -152,7 +152,15 @@ class UserDetailView(APIView):
         return success(data=user)
 
     def patch(self, request, user_id):
-        is_active = request.data.get("is_active")
-        if is_active is not None:
-            UserService.set_active(user_id, bool(is_active))
+        d = request.data
+        # Account status change
+        if "is_active" in d:
+            UserService.set_active(user_id, bool(d["is_active"]))
+        # Officer jurisdiction / profile update (admin only)
+        if any(k in d for k in ("designation", "department", "employee_id",
+                                "assigned_districts", "assigned_blocks", "assigned_villages")):
+            try:
+                UserService.update_officer_profile(user_id, d, request.user.role)
+            except PermissionError as exc:
+                return error(str(exc), status_code=403)
         return success(message="User updated.")

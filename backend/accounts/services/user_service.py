@@ -114,7 +114,32 @@ class UserService:
     @staticmethod
     def update_profile(user_id: str, data: dict) -> dict:
         db = get_db()
-        allowed = {"full_name", "phone", "address", "avatar_url"}
+        # Fields a user can self-update
+        citizen_allowed = {"full_name", "phone", "address", "avatar_url"}
+        # Additional fields only admins set (via admin API, not this endpoint)
+        officer_allowed = {
+            "designation", "department", "employee_id",
+            "assigned_districts", "assigned_blocks", "assigned_villages",
+        }
+        updates = {k: v for k, v in data.items() if k in citizen_allowed}
+        updates["updated_at"] = datetime.now(timezone.utc)
+        db[PROFILES].update_one({"user_id": ObjectId(user_id)}, {"$set": updates}, upsert=True)
+        doc = db[PROFILES].find_one({"user_id": ObjectId(user_id)})
+        return mongo_doc_to_dict(doc)
+
+    @staticmethod
+    def update_officer_profile(user_id: str, data: dict, updated_by_role: str) -> dict:
+        """
+        Admin-only: update officer jurisdiction and designation fields.
+        """
+        if updated_by_role != "admin":
+            raise PermissionError("Only admins can update officer jurisdiction fields.")
+        db = get_db()
+        allowed = {
+            "designation", "department", "employee_id",
+            "assigned_districts", "assigned_blocks", "assigned_villages",
+            "full_name", "phone",
+        }
         updates = {k: v for k, v in data.items() if k in allowed}
         updates["updated_at"] = datetime.now(timezone.utc)
         db[PROFILES].update_one({"user_id": ObjectId(user_id)}, {"$set": updates}, upsert=True)

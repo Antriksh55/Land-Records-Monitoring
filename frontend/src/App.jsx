@@ -5,6 +5,7 @@ import { useAuthStore } from "./store/authStore";
 import LandingPage      from "./pages/LandingPage";
 import PublicMapPage    from "./pages/PublicMapPage";
 import TrackRequestPage from "./pages/TrackRequestPage";
+import OversightPage    from "./pages/OversightPage";
 import LoginPage        from "./pages/LoginPage";
 import DashboardPage    from "./pages/DashboardPage";
 import ParcelsPage      from "./pages/ParcelsPage";
@@ -77,6 +78,7 @@ export default function App() {
       <Route path="/surveys"   element={<ProtectedRoute><SurveysPage /></ProtectedRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
       <Route path="/profile"   element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/oversight" element={<ProtectedRoute><OversightPage /></ProtectedRoute>} />
 
       {/* ── Fallback ──────────────────────────────────────────────────── */}
       <Route path="*" element={<Navigate to="/" replace />} />

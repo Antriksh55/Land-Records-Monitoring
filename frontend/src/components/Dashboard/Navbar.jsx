@@ -68,6 +68,7 @@ export default function Navbar() {
         {navLink("/disputes", "Disputes")}
         {navLink("/surveys", "Surveys")}
         {navLink("/documents", "Documents")}
+        {role === "admin" && navLink("/oversight", "🔍 Oversight")}
       </div>
 
       {/* User info */}
