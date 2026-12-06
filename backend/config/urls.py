@@ -32,4 +32,7 @@ urlpatterns = [
 
     # Public read-only (no authentication required)
     path("api/public/", include("public_api.urls")),
+
+    # Escalation engine
+    path("api/escalations/", include("escalations.urls")),
 ]

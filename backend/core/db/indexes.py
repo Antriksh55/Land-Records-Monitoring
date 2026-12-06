@@ -171,3 +171,26 @@ def create_all_indexes() -> None:
     db.land_disputes.create_index(
         [("tracking_id", ASCENDING)], unique=True, sparse=True, name="idx_disputes_tracking_id"
     )
+
+    # ── Escalation engine collections ─────────────────────────────────────────
+    db.escalation_history.create_index([("application_id", ASCENDING)], name="idx_esc_app_id")
+    db.escalation_history.create_index([("application_type", ASCENDING)], name="idx_esc_type")
+    db.escalation_history.create_index([("event_timestamp", DESCENDING)], name="idx_esc_ts")
+    db.escalation_history.create_index([("new_escalation_level", ASCENDING)], name="idx_esc_level")
+    db.escalation_history.create_index(
+        [("application_id", ASCENDING), ("application_type", ASCENDING), ("new_escalation_level", ASCENDING)],
+        unique=True, sparse=True, name="idx_esc_unique_level"
+    )
+
+    db.deadline_policies.create_index([("policy_key", ASCENDING)], unique=True, name="idx_policy_key")
+    db.deadline_policies.create_index([("is_active", ASCENDING)], name="idx_policy_active")
+
+    db.scheduler_runs.create_index([("started_at", DESCENDING)], name="idx_sched_started")
+    db.scheduler_runs.create_index([("status", ASCENDING)], name="idx_sched_status")
+
+    # Overdue / escalation fields on existing collections
+    db.mutation_requests.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_mut_overdue")
+    db.mutation_requests.create_index([("deadline_at", ASCENDING)], sparse=True, name="idx_mut_deadline")
+    db.land_disputes.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_disp_overdue")
+    db.land_disputes.create_index([("deadline_at", ASCENDING)], sparse=True, name="idx_disp_deadline")
+    db.survey_assignments.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_surv_overdue")
