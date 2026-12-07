@@ -195,6 +195,15 @@ def create_all_indexes() -> None:
     db.land_disputes.create_index([("deadline_at", ASCENDING)], sparse=True, name="idx_disp_deadline")
     db.survey_assignments.create_index([("is_overdue", ASCENDING), ("status", ASCENDING)], name="idx_surv_overdue")
 
+    # ── District Collector escalation records ───────────────────────────────
+    db.escalations.create_index([("escalation_id", ASCENDING)], unique=True, name="idx_escr_escalation_id")
+    db.escalations.create_index([("app_type", ASCENDING), ("app_id", ASCENDING)], name="idx_escr_app")
+    db.escalations.create_index([("status", ASCENDING), ("priority", ASCENDING)], name="idx_escr_status_priority")
+    db.escalations.create_index([("district_id", ASCENDING), ("escalated_at", DESCENDING)], name="idx_escr_district_date")
+    db.escalations.create_index([("collector_id", ASCENDING), ("status", ASCENDING)], name="idx_escr_collector")
+    db.escalations.create_index([("deadline_at", ASCENDING)], sparse=True, name="idx_escr_deadline")
+    db.escalations.create_index([("category", ASCENDING)], name="idx_escr_category")
+
     # ── Case management collections ───────────────────────────────────────────
     db.case_messages.create_index([("app_type", ASCENDING), ("app_id", ASCENDING)], name="idx_msg_app")
     db.case_messages.create_index([("sent_at", DESCENDING)], name="idx_msg_sent")

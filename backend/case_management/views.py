@@ -294,98 +294,27 @@ class EscalateToCollectorView(APIView):
     """
     POST /api/cases/<app_type>/<app_id>/escalate/
     Revenue Officer escalates a case to the District Collector.
+
+    Upgraded (DC module): validates a category, a meaningful reason and a
+    detailed explanation, sets a deadline, writes a dedicated `escalations`
+    record (referencing — not copying — the application), records
+    escalation_history + audit_logs, and notifies the Collector/citizen.
     """
     permission_classes = [IsAuthenticated]
 
     def post(self, request, app_type, app_id):
-        if not request.user.has_role("revenue_officer", "district_collector", "admin"):
-            return forbidden()
+        # Only ROs (and admin) escalate TO the collector — the collector
+        # themself never escalates to their own queue.
+        if not request.user.has_role("revenue_officer", "admin"):
+            return forbidden("Only Revenue Officers can escalate to the District Collector.")
+        if app_type not in ("mutation", "dispute"):
+            return error("app_type must be 'mutation' or 'dispute'.")
 
-        d = request.data
-        reason          = d.get("reason", "").strip()
-        priority        = d.get("priority", "normal")
-        actions_taken   = d.get("actions_taken", "").strip()
-        recommendation  = d.get("recommendation", "").strip()
-
-        if not reason:
-            return error("Escalation reason is required.")
-
-        db  = get_db()
-        collection = "mutation_requests" if app_type == "mutation" else "land_disputes"
-        try:
-            doc = db[collection].find_one({"_id": ObjectId(app_id)})
-        except Exception:
-            doc = None
-        if not doc:
-            return not_found("Application not found.")
-
-        # Find District Collector for this jurisdiction
-        from core.services.escalation_service import get_escalation_target
-        parcel_id = str(doc.get("parcel_id", ""))
-        target = get_escalation_target(app_type.replace("_requests",""), None, parcel_id)
-
-        now = datetime.now(timezone.utc)
-        escalation_data = {
-            "escalated_to":          target["user_id"] if target else None,
-            "escalated_to_role":     target["role"]    if target else "district_collector",
-            "escalated_by":          ObjectId(str(request.user.pk)),
-            "escalated_at":          now,
-            "escalation_reason":     reason,
-            "escalation_priority":   priority,
-            "actions_taken":         actions_taken,
-            "recommendation":        recommendation,
-            "escalation_level":      (doc.get("escalation_level", 0) or 0) + 1,
-        }
-
-        db[collection].update_one(
-            {"_id": ObjectId(app_id)},
-            {"$set": {**escalation_data, "is_overdue": True, "updated_at": now}}
-        )
-
-        # Case remark
-        profile = db.user_profiles.find_one({"user_id": ObjectId(str(request.user.pk))})
-        officer_name = profile.get("full_name", "") if profile else ""
-        db.case_remarks.insert_one({
-            "remark_id":   str(uuid.uuid4()),
-            "app_type":    app_type,
-            "app_id":      app_id,
-            "officer_id":  str(request.user.pk),
-            "officer_name":officer_name,
-            "remark_type": "escalation",
-            "remark":      f"Case escalated to District Collector. Reason: {reason}. Actions taken: {actions_taken}",
-            "is_public":   False,
-            "next_action": "awaiting_district_collector_review",
-            "created_at":  now,
-            "_immutable":  True,
-        })
-
-        # Notify DC
-        if target:
-            db.notifications.insert_one({
-                "user_id":   target["user_id"],
-                "title":     f"Case Escalated to You — {app_type.title()} {app_id[:8]}",
-                "message":   f"Revenue Officer escalated {app_type} case. Priority: {priority}. Reason: {reason[:100]}",
-                "ref_type":  app_type,
-                "ref_id":    app_id,
-                "is_read":   False,
-                "created_at": now,
-            })
-
-        # Notify citizen
-        owner_field = "applicant_id" if app_type == "mutation" else "complainant_id"
-        citizen_id = doc.get(owner_field)
-        if citizen_id:
-            db.notifications.insert_one({
-                "user_id":   citizen_id,
-                "title":     "Your Application Has Been Escalated",
-                "message":   f"Your {app_type} application has been escalated to the District Collector for further review.",
-                "ref_type":  app_type,
-                "ref_id":    app_id,
-                "is_read":   False,
-                "created_at": now,
-            })
-
-        return success(message="Case escalated to District Collector." + ("" if target else " (No DC found — admin notified)"))
+        from case_management.collector import create_escalation
+        ok, data, status_code = create_escalation(request, app_type, app_id, dict(request.data or {}))
+        if not ok:
+            return error(data, status_code=status_code)
+        return created(data=data, message="Case escalated to the District Collector.")
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -425,6 +354,10 @@ class MutationOfficerDetailView(APIView):
 
         # Enrich
         result = mongo_doc_to_dict(mut)
+
+        # Escalation record (District Collector module) — references this app
+        esc = db.escalations.find_one({"app_type": "mutation", "app_id": mutation_id})
+        result["escalation"] = mongo_doc_to_dict(esc) if esc else None
 
         # Applicant profile
         if mut.get("applicant_id"):
@@ -643,6 +576,10 @@ class DisputeOfficerDetailView(APIView):
 
         is_officer = request.user.role in ("revenue_officer", "district_collector", "admin")
         result = mongo_doc_to_dict(disp)
+
+        # Escalation record (District Collector module) — references this app
+        esc = db.escalations.find_one({"app_type": "dispute", "app_id": dispute_id})
+        result["escalation"] = mongo_doc_to_dict(esc) if esc else None
 
         # Complainant profile
         if disp.get("complainant_id"):

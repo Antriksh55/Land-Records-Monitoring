@@ -163,8 +163,14 @@ export default function DashboardPage() {
           <div style={S.card}>
             <h3 style={S.cardTitle}>Quick Actions</h3>
             <div style={S.actionRow}>
-              <ActionBtn label="📋 Review Mutations" onClick={() => navigate("/mutations")} />
-              <ActionBtn label="⚖ Manage Disputes"  onClick={() => navigate("/disputes")} />
+              {role === "district_collector" && (
+                <ActionBtn label="🚨 Escalated Cases" onClick={() => navigate("/dc/escalations")} color="#dc2626" />
+              )}
+              {role === "district_collector" && (
+                <ActionBtn label="🏛 DC Dashboard" onClick={() => navigate("/dc")} color="#0369a1" />
+              )}
+              <ActionBtn label="📋 Review Mutations" onClick={() => navigate(role === "district_collector" ? "/dc/mutations" : "/mutations")} />
+              <ActionBtn label="⚖ Manage Disputes"  onClick={() => navigate(role === "district_collector" ? "/dc/disputes" : "/disputes")} />
               <ActionBtn label="📐 Survey Records"   onClick={() => navigate("/surveys")} />
               <ActionBtn label="📄 Document Queue"   onClick={() => navigate("/documents")} />
               {role === "admin" && <ActionBtn label="👥 Users"       onClick={() => navigate("/users")} color="#7c3aed" />}

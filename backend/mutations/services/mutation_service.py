@@ -109,6 +109,13 @@ class MutationService:
         status: Optional[str] = None,
         parcel_id: Optional[str] = None,
         applicant_id: Optional[str] = None,
+        mutation_type: Optional[str] = None,
+        village_id: Optional[str] = None,
+        escalated: Optional[bool] = None,
+        parcel_ids: Optional[list] = None,   # jurisdiction scope
+        submitted_from: Optional[str] = None,
+        submitted_to: Optional[str] = None,
+        search: Optional[str] = None,
         page: int = 1,
         page_size: int = 20,
     ) -> dict:
@@ -116,10 +123,35 @@ class MutationService:
         query = {}
         if status:
             query["status"] = status
+        if mutation_type:
+            query["mutation_type"] = mutation_type
         if parcel_id:
             query["parcel_id"] = ObjectId(parcel_id)
+        elif village_id:
+            vil = db.villages.find_one({"_id": ObjectId(village_id)})
+            if vil:
+                pids = [p["_id"] for p in db.land_parcels.find({"village_id": vil["_id"]}, {"_id": 1})]
+                query["parcel_id"] = {"$in": pids} if pids else "___none___"
+            else:
+                return {"results": [], "total": 0, "page": page, "page_size": page_size}
+        elif parcel_ids is not None:
+            query["parcel_id"] = {"$in": parcel_ids} if parcel_ids else "___none___"
         if applicant_id:
             query["applicant_id"] = ObjectId(applicant_id)
+        if escalated is True:
+            query["escalation_level"] = {"$gte": 1}
+        elif escalated is False:
+            query["$or"] = [{"escalation_level": {"$exists": False}},
+                            {"escalation_level": {"$lte": 0}}]
+        try:
+            if submitted_from:
+                query.setdefault("submitted_at", {})["$gte"] = datetime.fromisoformat(submitted_from)
+            if submitted_to:
+                query.setdefault("submitted_at", {})["$lte"] = datetime.fromisoformat(submitted_to)
+        except ValueError:
+            pass
+        if search:
+            query["application_id"] = {"$regex": search, "$options": "i"}
 
         total = db.mutation_requests.count_documents(query)
         skip = (page - 1) * page_size

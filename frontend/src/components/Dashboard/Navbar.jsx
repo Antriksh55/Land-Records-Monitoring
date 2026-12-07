@@ -65,6 +65,9 @@ export default function Navbar() {
       {/* Navigation links — role-scoped, all in-app (no new tabs) */}
       <div style={styles.links}>
         {navLink("/dashboard", "Dashboard")}
+        {(role === "district_collector" || role === "admin") && navLink("/dc", "🏛 DC Desk")}
+        {role === "district_collector" && navLink("/dc/escalations", "🚨 Escalated")}
+        {role === "district_collector" && navLink("/dc/pending", "⏳ Pending Actions")}
         {navLink("/map", "Map")}
         {navLink("/parcels", "Parcels")}
         {navLink("/mutations", "Mutations")}

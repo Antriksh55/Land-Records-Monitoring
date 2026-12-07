@@ -17,10 +17,38 @@ class DisputeListView(APIView):
         complainant_id = None
         if role == "citizen":
             complainant_id = str(request.user.pk)
+
+        # District scoping for DC
+        parcel_ids = None
+        if role in ("revenue_officer", "district_collector"):
+            from accounts.permissions import officer_assigned_district_ids
+            from core.db.connection import get_db as _get_db
+            _db = _get_db()
+            districts = officer_assigned_district_ids(request.user)
+            if districts:
+                block_ids = [b["_id"] for b in _db.blocks.find({"district_id": {"$in": districts}}, {"_id": 1})]
+                vill_ids  = [v["_id"] for v in _db.villages.find({"block_id": {"$in": block_ids}}, {"_id": 1})]
+                parcel_ids = [p["_id"] for p in _db.land_parcels.find({"village_id": {"$in": vill_ids}}, {"_id": 1})]
+            elif role == "district_collector":
+                parcel_ids = []
+
+        escalated = None
+        if params.get("escalated") in ("true", "1"):
+            escalated = True
+        elif params.get("escalated") in ("false", "0"):
+            escalated = False
+
         result = DisputeService.list_disputes(
             status=params.get("status"),
             parcel_id=params.get("parcel_id"),
             complainant_id=complainant_id,
+            dispute_type=params.get("dispute_type"),
+            village_id=params.get("village_id"),
+            escalated=escalated,
+            parcel_ids=parcel_ids,
+            submitted_from=params.get("submitted_from"),
+            submitted_to=params.get("submitted_to"),
+            search=params.get("search"),
             page=int(params.get("page", 1)),
             page_size=int(params.get("page_size", 20)),
         )

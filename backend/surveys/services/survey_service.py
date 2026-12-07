@@ -53,6 +53,8 @@ class SurveyService:
     def list_assignments(
         surveyor_id: Optional[str] = None,
         status: Optional[str] = None,
+        parcel_ids: Optional[list] = None,
+        is_overdue: Optional[bool] = None,
         page: int = 1,
         page_size: int = 20,
     ) -> dict:
@@ -62,6 +64,10 @@ class SurveyService:
             query["surveyor_id"] = ObjectId(surveyor_id)
         if status:
             query["status"] = status
+        if parcel_ids is not None:
+            query["parcel_id"] = {"$in": parcel_ids} if parcel_ids else "___none___"
+        if is_overdue is True:
+            query["is_overdue"] = True
         total = db.survey_assignments.count_documents(query)
         skip = (page - 1) * page_size
         docs = list(db.survey_assignments.find(query).sort("created_at", -1).skip(skip).limit(page_size))

@@ -20,9 +20,31 @@ class AssignmentListView(APIView):
             surveyor_id = str(request.user.pk)
         else:
             surveyor_id = params.get("surveyor_id")
+
+        # District scoping for DC
+        parcel_ids = None
+        role = request.user.role
+        if role in ("revenue_officer", "district_collector"):
+            from accounts.permissions import officer_assigned_district_ids
+            from core.db.connection import get_db as _get_db
+            _db = _get_db()
+            districts = officer_assigned_district_ids(request.user)
+            if districts:
+                block_ids = [b["_id"] for b in _db.blocks.find({"district_id": {"$in": districts}}, {"_id": 1})]
+                vill_ids  = [v["_id"] for v in _db.villages.find({"block_id": {"$in": block_ids}}, {"_id": 1})]
+                parcel_ids = [p["_id"] for p in _db.land_parcels.find({"village_id": {"$in": vill_ids}}, {"_id": 1})]
+            elif role == "district_collector":
+                parcel_ids = []
+
+        is_overdue = None
+        if params.get("overdue") in ("true", "1"):
+            is_overdue = True
+
         result = SurveyService.list_assignments(
             surveyor_id=surveyor_id,
             status=params.get("status"),
+            parcel_ids=parcel_ids,
+            is_overdue=is_overdue,
             page=int(params.get("page", 1)),
             page_size=int(params.get("page_size", 20)),
         )

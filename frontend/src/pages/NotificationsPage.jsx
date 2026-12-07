@@ -21,15 +21,17 @@ const TYPE_ICONS = {
   survey:       "📐",
   document:     "📄",
   land_records: "🏡",
+  escalation:   "🚨",
   system:       "🔔",
   default:      "📬",
 };
 
 const TYPE_ROUTES = {
-  mutation: (id) => `/mutations/${id}`,
-  dispute:  (id) => `/disputes/${id}`,
-  survey:   (id) => `/surveys/${id}`,
-  document: ()   => `/documents`,
+  mutation:   (id) => `/mutations/${id}`,
+  dispute:    (id) => `/disputes/${id}`,
+  survey:     (id) => `/surveys/${id}`,
+  document:   ()   => `/documents`,
+  escalation: (id) => `/dc/escalations`,   // DC escalation queue
 };
 
 export default function NotificationsPage() {

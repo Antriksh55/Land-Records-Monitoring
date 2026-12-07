@@ -17,6 +17,8 @@ import {
   getCaseRemarks, addCaseRemark, escalateToCollector, searchGovtLandRecord,
 } from "../api/cases";
 import { updateDispute, getDisputeHistory, requestDocumentDispute, respondDocumentDispute } from "../api/disputes";
+import { collectorAction, ESCALATION_CATEGORIES as ESC_CATEGORIES } from "../api/collector";
+import { CollectorActionsPanel } from "./MutationDetailPage";
 import { useAuthStore } from "../store/authStore";
 
 const STATUS_COLORS = {
@@ -39,6 +41,7 @@ export default function DisputeDetailPage() {
 
   const isOfficer = ["revenue_officer", "district_collector", "admin"].includes(user?.role);
   const isCitizen = user?.role === "citizen";
+  const isDC = user?.role === "district_collector" || user?.role === "admin";
 
   const [data,         setData]         = useState(null);
   const [loading,      setLoading]      = useState(true);
@@ -72,9 +75,19 @@ export default function DisputeDetailPage() {
   const [showEscForm,  setShowEscForm]  = useState(false);
   const [escReason,    setEscReason]    = useState("");
   const [escPriority,  setEscPriority]  = useState("normal");
+  const [escCategory,  setEscCategory]  = useState("");
+  const [escExplanation,setEscExplanation]= useState("");
   const [escActions,   setEscActions]   = useState("");
+  const [escEvidence,  setEscEvidence]  = useState("");
+  const [escUnresolved,setEscUnresolved]= useState("");
+  const [escSurveyReq, setEscSurveyReq] = useState("unknown");
   const [escRecommend, setEscRecommend] = useState("");
   const [escalating,   setEscalating]   = useState(false);
+
+  // Collector action form
+  const [dcAction,     setDCAction]     = useState("");
+  const [dcField,      setDCField]      = useState({});
+  const [submittingDC, setSubmittingDC] = useState(false);
 
   // Govt record
   const [govtRecords,  setGovtRecords]  = useState(null);
@@ -173,14 +186,31 @@ export default function DisputeDetailPage() {
     setEscalating(true);
     try {
       const r = await escalateToCollector("dispute", disputeId, {
-        reason: escReason, priority: escPriority,
-        actions_taken: escActions, recommendation: escRecommend,
+        category: escCategory, reason: escReason,
+        detailed_explanation: escExplanation, priority: escPriority,
+        actions_taken: escActions, evidence_examined: escEvidence,
+        unresolved_matters: escUnresolved, survey_required: escSurveyReq,
+        guidance_requested: escRecommend, deadline_days: 7,
       });
       setActionMsg(r.data.message);
       setShowEscForm(false);
       loadAll();
     } catch (err) { setActionMsg(err.response?.data?.message || "Escalation failed."); }
     finally { setEscalating(false); }
+  };
+
+  const handleDCAction = async () => {
+    if (!dcAction) { setActionMsg("Select an action."); return; }
+    const esc = data?.escalation;
+    if (!esc?.escalation_id) { setActionMsg("No escalation record found for this case."); return; }
+    setSubmittingDC(true);
+    try {
+      const r = await collectorAction(esc.escalation_id, { action: dcAction, ...dcField });
+      setActionMsg(r.data.message);
+      setDCAction(""); setDCField({});
+      loadAll();
+    } catch (err) { setActionMsg(err.response?.data?.message || "Action failed."); }
+    finally { setSubmittingDC(false); }
   };
 
   const handleGovtSearch = async () => {
@@ -242,6 +272,7 @@ export default function DisputeDetailPage() {
     { key: "findings", label: `Findings (${remarks.length})` },
     { key: "timeline", label: "Timeline" },
     ...(isOfficer ? [{ key: "actions", label: "⚡ Actions" }] : []),
+    ...(isDC && data?.escalation ? [{ key: "dc_actions", label: "🏛 Collector Actions" }] : []),
   ];
 
   return (
@@ -859,6 +890,18 @@ export default function DisputeDetailPage() {
               )}
             </div>
           </div>
+        )}
+
+        {/* ── DC Collector Actions tab ──────────────────────────────────── */}
+        {activeTab === "dc_actions" && isDC && data?.escalation && (
+          <CollectorActionsPanel
+            escalation={data.escalation}
+            dcAction={dcAction} setDCAction={setDCAction}
+            dcField={dcField} setDCField={setDCField}
+            submittingDC={submittingDC}
+            handleDCAction={handleDCAction}
+            S={S}
+          />
         )}
 
       </div>
