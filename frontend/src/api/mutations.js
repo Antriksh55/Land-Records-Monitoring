@@ -17,3 +17,10 @@ export const getMutationTypes = () => client.get("/mutations/types/");
 
 export const requestDocument = (id, data) =>
   client.post(`/mutations/${id}/request-document/`, data);
+
+export const respondDocument = (id, requestIndex, formData) => {
+  if (formData && !formData.get?.("request_index")) formData.append("request_index", requestIndex);
+  return client.post(`/mutations/${id}/respond-document/`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+};

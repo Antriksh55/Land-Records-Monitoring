@@ -3,6 +3,7 @@
 from datetime import datetime
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, JSONParser
 
 from mutations.services.mutation_service import MutationService
 from accounts.permissions import IsRevenueOfficer, parcel_in_officer_jurisdiction
@@ -265,3 +266,113 @@ class RequestDocumentView(APIView):
             "changed_at":  now,
         })
         return success(message=f"Document request sent to citizen.")
+
+
+class RespondDocumentView(APIView):
+    """
+    POST /api/mutations/<id>/respond-document/
+    Citizen uploads a document in response to an officer's document request.
+
+    Accepts multipart/form-data with:
+      - request_index: index of the document_request in the array
+      - file: the uploaded document
+      - document_type: type label
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, JSONParser]
+
+    def post(self, request, mutation_id):
+        from documents.views import _safe_save
+        from documents.services.document_service import DocumentService
+        from django.conf import settings
+        import os
+
+        db = get_db()
+        mutation = db.mutation_requests.find_one({"_id": ObjectId(mutation_id)})
+        if not mutation:
+            return not_found("Mutation not found.")
+
+        # Only the applicant can respond
+        if str(mutation.get("applicant_id", "")) != str(request.user.pk):
+            return forbidden("Only the applicant can respond to document requests.")
+
+        request_index = request.data.get("request_index")
+        try:
+            request_index = int(request_index)
+        except (TypeError, ValueError):
+            return error("request_index is required and must be a number.")
+
+        doc_requests = mutation.get("document_requests", [])
+        if request_index < 0 or request_index >= len(doc_requests):
+            return error("Invalid request_index.")
+
+        doc_req = doc_requests[request_index]
+        if doc_req.get("status") == "fulfilled":
+            return error("This document request has already been fulfilled.")
+
+        file = request.FILES.get("file")
+        if not file:
+            return error("file is required.")
+
+        doc_type = request.data.get("document_type", "other").strip()
+        parcel_id = str(mutation.get("parcel_id", ""))
+
+        try:
+            stored_path, size = _safe_save(file, parcel_id)
+            doc = DocumentService.save_document(
+                parcel_id=parcel_id,
+                uploaded_by=str(request.user.pk),
+                document_type=doc_type,
+                original_filename=file.name,
+                stored_path=stored_path,
+                mime_type=file.content_type,
+                file_size_bytes=size,
+                title=f"Response to: {doc_req.get('document_name', '')}",
+                description=f"Citizen response to document request on mutation {mutation.get('application_id', '')}",
+            )
+        except ValueError as exc:
+            return error(str(exc))
+
+        # Mark this specific request as fulfilled
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
+        doc_requests[request_index]["status"] = "fulfilled"
+        doc_requests[request_index]["fulfilled_at"] = now
+        doc_requests[request_index]["uploaded_doc_id"] = doc["_id"]
+
+        db.mutation_requests.update_one(
+            {"_id": ObjectId(mutation_id)},
+            {
+                "$set": {
+                    "document_requests": doc_requests,
+                    "updated_at": now,
+                },
+                "$push": {
+                    "document_ids": ObjectId(doc["_id"]),
+                },
+            }
+        )
+
+        # Notify the officer
+        db.mutation_history.insert_one({
+            "mutation_id": ObjectId(mutation_id),
+            "status":      "document_submitted",
+            "changed_by":  ObjectId(str(request.user.pk)),
+            "remarks":     f"Citizen submitted document: {doc_req.get('document_name', '')}",
+            "changed_at":  now,
+        })
+
+        # Find officer to notify
+        reviewed_by = mutation.get("reviewed_by")
+        if reviewed_by:
+            db.notifications.insert_one({
+                "user_id":   reviewed_by,
+                "title":     "Citizen Uploaded Requested Document",
+                "message":   f"The citizen has uploaded '{doc_req.get('document_name', '')}' for mutation {mutation.get('application_id', '')}. Please review.",
+                "ref_type":  "mutation",
+                "ref_id":    mutation_id,
+                "is_read":   False,
+                "created_at": now,
+            })
+
+        return created(data=doc, message=f"Document '{doc_req.get('document_name', '')}' submitted successfully.")

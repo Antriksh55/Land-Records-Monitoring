@@ -18,7 +18,7 @@ import {
   getMutationOfficerDetail, getCaseMessages, sendCaseMessage,
   getCaseRemarks, addCaseRemark, escalateToCollector, searchGovtLandRecord,
 } from "../api/cases";
-import { reviewMutation, requestDocument } from "../api/mutations";
+import { reviewMutation, requestDocument, respondDocument } from "../api/mutations";
 import { useAuthStore } from "../store/authStore";
 
 const STATUS_COLORS = {
@@ -83,6 +83,13 @@ export default function MutationDetailPage() {
   const [reviewRemarks,setReviewRemarks]= useState("");
   const [reviewing,    setReviewing]    = useState(false);
 
+  // Citizen document response
+  const [respondingIdx, setRespondingIdx] = useState(null);  // which request index
+  const [respondFile,   setRespondFile]   = useState(null);
+  const [respondDocType,setRespondDocType]= useState("other");
+  const [submittingDoc, setSubmittingDoc] = useState(false);
+
+  const fileInputRefs = {};
   const msgEndRef = useRef(null);
 
   const loadAll = async () => {
@@ -96,6 +103,10 @@ export default function MutationDetailPage() {
       setData(detRes.data.data);
       setMessages(msgRes.data.data || []);
       setRemarks(remRes.data.data || []);
+      // Citizens land directly on the "Documents Needed" tab when requests are pending
+      if (user?.role === "citizen" && (detRes.data.data?.document_requests || []).some(r => r.status === "pending")) {
+        setActiveTab("docs_needed");
+      }
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
   };
@@ -176,6 +187,24 @@ export default function MutationDetailPage() {
     finally { setReviewing(false); }
   };
 
+  const handleRespondDoc = async (requestIndex) => {
+    if (!respondFile) { setActionMsg("Please select a file to upload."); return; }
+    setSubmittingDoc(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", respondFile);
+      fd.append("document_type", respondDocType);
+      fd.append("request_index", requestIndex);
+      await respondDocument(mutationId, requestIndex, fd);
+      setActionMsg("Document submitted successfully. The officer has been notified.");
+      setRespondingIdx(null);
+      setRespondFile(null);
+      loadAll();
+    } catch (err) {
+      setActionMsg(err.response?.data?.message || "Upload failed.");
+    } finally { setSubmittingDoc(false); }
+  };
+
   const handleGovtSearch = async () => {
     if (!data?.parcel_detail) return;
     setGovtLoading(true);
@@ -192,9 +221,14 @@ export default function MutationDetailPage() {
   if (loading) return <div><Navbar /><div style={S.page}><p>Loading case…</p></div></div>;
   if (!data)   return <div><Navbar /><div style={S.page}><p style={{ color: "#e53e3e" }}>Case not found or access denied.</p></div></div>;
 
+  const pendingDocRequests = (data?.document_requests || []).filter(r => r.status === "pending");
+
   const TABS = [
     { key: "overview",   label: "Overview" },
     { key: "records",    label: "Land Records" },
+    ...(isCitizen && pendingDocRequests.length > 0
+      ? [{ key: "docs_needed", label: `📎 Documents Needed (${pendingDocRequests.length})`, alert: true }]
+      : []),
     { key: "messages",   label: `Messages (${messages.length})` },
     { key: "remarks",    label: `Findings (${remarks.length})` },
     { key: "timeline",   label: "Timeline" },
@@ -340,6 +374,93 @@ export default function MutationDetailPage() {
               ))}
               {!data.documents?.length && <p style={{ color: "#9ca3af", fontSize: "0.875rem" }}>No documents uploaded yet.</p>}
             </div>
+          </div>
+        )}
+
+        {/* ── Documents Needed (citizen response) ──────────────────────────── */}
+        {activeTab === "docs_needed" && isCitizen && (
+          <div>
+            <div style={S.docsAlertBanner}>
+              ⚠ The Revenue Officer has requested {pendingDocRequests.length} document{pendingDocRequests.length > 1 ? "s" : ""} for this application.
+              Please upload them below so your case can proceed.
+            </div>
+
+            {pendingDocRequests.map((req, idx) => {
+              const deadline = req.deadline_at ? new Date(req.deadline_at) : null;
+              const isOverdue = deadline && deadline < new Date();
+              return (
+                <div key={idx} style={S.docReqCard}>
+                  <div style={S.docReqHeader}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: "1rem" }}>📄 {req.document_name}</div>
+                      <div style={{ fontSize: "0.85rem", color: "#374151", marginTop: 4 }}>{req.reason}</div>
+                    </div>
+                    <span style={{ ...S.badge, background: isOverdue ? "#e53e3e" : "#d97706" }}>
+                      {isOverdue ? "⏰ Deadline passed" : "Pending"}
+                    </span>
+                  </div>
+                  <div style={S.docReqMeta}>
+                    <span>Requested: {req.requested_at ? new Date(req.requested_at).toLocaleDateString("en-IN") : "—"}</span>
+                    <span>Deadline: {deadline ? deadline.toLocaleDateString("en-IN") : "—"}</span>
+                  </div>
+
+                  {respondingIdx === idx ? (
+                    <div style={S.uploadBox}>
+                      <div style={S.fieldGroup}>
+                        <label style={S.label}>Select File <span style={{ color: "#e53e3e" }}>*</span></label>
+                        <input
+                          type="file"
+                          style={S.fileInput}
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
+                          onChange={e => setRespondFile(e.target.files[0])}
+                        />
+                        {respondFile && (
+                          <div style={{ fontSize: "0.8rem", color: "#2d6a4f", marginTop: 4 }}>
+                            ✓ {respondFile.name} ({(respondFile.size / 1024).toFixed(0)} KB)
+                          </div>
+                        )}
+                      </div>
+                      <div style={S.fieldGroup}>
+                        <label style={S.label}>Document Type</label>
+                        <select style={S.inputFull} value={respondDocType} onChange={e => setRespondDocType(e.target.value)}>
+                          {["sale_deed","khasra","khatauni","will","partition_deed","death_certificate","power_of_attorney","mutation_order","other"]
+                            .map(v => <option key={v} value={v}>{v.replace(/_/g," ")}</option>)}
+                        </select>
+                      </div>
+                      <div style={{ display: "flex", gap: "0.5rem" }}>
+                        <button style={S.submitBtn} onClick={() => handleRespondDoc(idx)} disabled={submittingDoc}>
+                          {submittingDoc ? "Uploading…" : "⬆ Submit Document"}
+                        </button>
+                        <button style={{ ...S.toggleBtn, background: "#f1f5f9", color: "#475569" }}
+                          onClick={() => { setRespondingIdx(null); setRespondFile(null); }}
+                          disabled={submittingDoc}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button style={S.uploadCtaBtn} onClick={() => setRespondingIdx(idx)}>
+                      📎 Upload Document
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Fulfilled requests (history) */}
+            {(data?.document_requests || []).filter(r => r.status === "fulfilled").length > 0 && (
+              <div style={{ ...S.card, marginTop: "1rem" }}>
+                <h3 style={S.cardTitle}>Documents Already Submitted</h3>
+                {(data.document_requests || []).filter(r => r.status === "fulfilled").map((r, i) => (
+                  <div key={i} style={S.infoRow}>
+                    <span style={S.infoKey}>{r.document_name}</span>
+                    <span style={{ color: "#2d6a4f" }}>
+                      ✓ Submitted {r.fulfilled_at ? new Date(r.fulfilled_at).toLocaleDateString("en-IN") : ""}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -629,4 +750,12 @@ const S = {
   submitBtn: { padding: "0.55rem 1.5rem", background: "#1a365d", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontWeight: 600, fontSize: "0.9rem" },
   toggleBtn: { padding: "0.3rem 0.9rem", background: "#f1f5f9", color: "#374151", border: "1px solid #e2e8f0", borderRadius: 5, cursor: "pointer", fontSize: "0.8rem" },
   searchBtn: { padding: "0.4rem 1rem", background: "#2563eb", color: "#fff", border: "none", borderRadius: 6, cursor: "pointer", fontSize: "0.8rem" },
+  // Documents Needed (citizen upload)
+  docsAlertBanner: { background: "#fff7ed", border: "1px solid #fb923c", color: "#9a3412", borderRadius: 8, padding: "10px 14px", fontSize: "0.9rem", fontWeight: 600, marginBottom: "1rem" },
+  docReqCard: { background: "#fff", borderRadius: 10, padding: "1.1rem 1.25rem", boxShadow: "0 1px 6px rgba(0,0,0,0.08)", marginBottom: "0.9rem", borderLeft: "4px solid #d97706" },
+  docReqHeader: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.75rem" },
+  docReqMeta: { display: "flex", gap: "1.25rem", fontSize: "0.78rem", color: "#6b7280", margin: "0.5rem 0 0.75rem" },
+  uploadBox: { background: "#f8fafc", border: "1px dashed #cbd5e1", borderRadius: 8, padding: "0.9rem", marginTop: "0.5rem" },
+  fileInput: { width: "100%", fontSize: "0.85rem", padding: "0.35rem", border: "1px solid #d1d5db", borderRadius: 6, background: "#fff", boxSizing: "border-box" },
+  uploadCtaBtn: { padding: "0.5rem 1.25rem", background: "#d97706", color: "#fff", border: "none", borderRadius: 7, cursor: "pointer", fontWeight: 600, fontSize: "0.875rem", marginTop: "0.25rem" },
 };

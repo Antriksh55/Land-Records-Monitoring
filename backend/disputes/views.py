@@ -110,3 +110,152 @@ class DisputeTypesView(APIView):
             {"value": "right_of_way",             "label": "Right of Way Dispute",        "icon": "road"},
         ]
         return success(data=types)
+
+
+class RequestDocumentDisputeView(APIView):
+    """POST /api/disputes/<id>/request-document/ — officer requests a doc from citizen."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, dispute_id):
+        if not request.user.has_role("revenue_officer", "district_collector", "admin"):
+            return forbidden()
+        d = request.data
+        doc_name = d.get("document_name", "").strip()
+        reason   = d.get("reason", "").strip()
+        deadline = d.get("deadline_days", 7)
+        if not doc_name or not reason:
+            return error("document_name and reason are required.")
+
+        from core.db.connection import get_db
+        from bson import ObjectId
+        from datetime import datetime, timezone, timedelta
+
+        db = get_db()
+        dispute = db.land_disputes.find_one({"_id": ObjectId(dispute_id)})
+        if not dispute:
+            return not_found()
+
+        now = datetime.now(timezone.utc)
+        deadline_at = now + timedelta(days=int(deadline))
+
+        request_entry = {
+            "document_name": doc_name,
+            "reason":        reason,
+            "requested_by":  str(request.user.pk),
+            "requested_at":  now,
+            "deadline_at":   deadline_at,
+            "status":        "pending",
+        }
+        db.land_disputes.update_one(
+            {"_id": ObjectId(dispute_id)},
+            {
+                "$push": {"document_requests": request_entry},
+                "$set":  {"updated_at": now},
+            }
+        )
+        db.notifications.insert_one({
+            "user_id":    dispute.get("complainant_id"),
+            "title":      "Document Required for Your Dispute",
+            "message":    f"Your dispute {dispute.get('dispute_id','')} needs '{doc_name}'. Reason: {reason}. Deadline: {deadline_at.strftime('%d %b %Y')}.",
+            "ref_type":   "dispute",
+            "ref_id":     dispute_id,
+            "is_read":    False,
+            "created_at": now,
+        })
+        return success(message="Document request sent to citizen.")
+
+
+class RespondDocumentDisputeView(APIView):
+    """POST /api/disputes/<id>/respond-document/ — citizen uploads requested document."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, dispute_id):
+        from rest_framework.parsers import MultiPartParser
+        from documents.views import _safe_save
+        from documents.services.document_service import DocumentService
+        from core.db.connection import get_db
+        from bson import ObjectId
+        from datetime import datetime, timezone
+
+        db = get_db()
+        dispute = db.land_disputes.find_one({"_id": ObjectId(dispute_id)})
+        if not dispute:
+            return not_found()
+
+        if str(dispute.get("complainant_id", "")) != str(request.user.pk):
+            return forbidden("Only the complainant can respond to document requests.")
+
+        request_index = request.data.get("request_index")
+        try:
+            request_index = int(request_index)
+        except (TypeError, ValueError):
+            return error("request_index is required.")
+
+        doc_requests = dispute.get("document_requests", [])
+        if request_index < 0 or request_index >= len(doc_requests):
+            return error("Invalid request_index.")
+
+        doc_req = doc_requests[request_index]
+        if doc_req.get("status") == "fulfilled":
+            return error("This document request is already fulfilled.")
+
+        file = request.FILES.get("file")
+        if not file:
+            return error("file is required.")
+
+        doc_type  = request.data.get("document_type", "other").strip()
+        parcel_id = str(dispute.get("parcel_id", ""))
+
+        try:
+            stored_path, size = _safe_save(file, parcel_id)
+            doc = DocumentService.save_document(
+                parcel_id=parcel_id,
+                uploaded_by=str(request.user.pk),
+                document_type=doc_type,
+                original_filename=file.name,
+                stored_path=stored_path,
+                mime_type=file.content_type,
+                file_size_bytes=size,
+                title=f"Response to: {doc_req.get('document_name','')}",
+                description=f"Citizen response to document request on dispute {dispute.get('dispute_id','')}",
+            )
+        except ValueError as exc:
+            return error(str(exc))
+
+        now = datetime.now(timezone.utc)
+        doc_requests[request_index]["status"]           = "fulfilled"
+        doc_requests[request_index]["fulfilled_at"]     = now
+        doc_requests[request_index]["uploaded_doc_id"]  = doc["_id"]
+
+        db.land_disputes.update_one(
+            {"_id": ObjectId(dispute_id)},
+            {
+                "$set":  {"document_requests": doc_requests, "updated_at": now},
+                "$push": {"document_ids": ObjectId(doc["_id"])},
+            }
+        )
+
+        # History entry
+        db.dispute_history.insert_one({
+            "dispute_id":     ObjectId(dispute_id),
+            "previous_status": dispute.get("status", ""),
+            "new_status":     dispute.get("status", ""),
+            "changed_by":     ObjectId(str(request.user.pk)),
+            "public_remarks": f"Citizen submitted '{doc_req.get('document_name','')}' in response to document request.",
+            "changed_at":     now,
+        })
+
+        # Notify the requesting officer (fall back to last updater)
+        notify_target = doc_req.get("requested_by") or dispute.get("updated_by")
+        if notify_target:
+            db.notifications.insert_one({
+                "user_id":   ObjectId(str(notify_target)),
+                "title":     "Citizen Uploaded Requested Document",
+                "message":   f"The complainant uploaded '{doc_req.get('document_name','')}' for dispute {dispute.get('dispute_id','')}.",
+                "ref_type":  "dispute",
+                "ref_id":     dispute_id,
+                "is_read":    False,
+                "created_at": now,
+            })
+
+        return created(data=doc, message=f"Document submitted successfully.")
