@@ -735,3 +735,88 @@ class DisputeOfficerDetailView(APIView):
             result.pop("internal_remarks", None)
 
         return success(data=result)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 9. SURVEY RECORD — ENRICHED DETAIL
+# ═══════════════════════════════════════════════════════════════════════════════
+
+class SurveyRecordDetailView(APIView):
+    """
+    GET /api/cases/survey/<survey_id>/detail/
+    Returns full survey detail enriched with:
+      - Surveyor profile
+      - Parcel details with geography
+      - Proposed geometry and area
+      - Overlap flags
+      - Assignment details (notes, due date, assigned by)
+      - Original parcel geometry (before survey)
+      - Land ownership
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, survey_id):
+        db = get_db()
+        try:
+            survey = db.survey_records.find_one({"_id": ObjectId(survey_id)})
+        except Exception:
+            survey = None
+        if not survey:
+            return not_found("Survey record not found.")
+
+        result = mongo_doc_to_dict(survey)
+
+        # Surveyor profile
+        if survey.get("surveyor_id"):
+            sp = db.user_profiles.find_one({"user_id": survey["surveyor_id"]})
+            su = db.users.find_one({"_id": survey["surveyor_id"]}, {"password_hash": 0})
+            result["surveyor_profile"] = mongo_doc_to_dict(sp) if sp else {}
+            result["surveyor_user"]    = mongo_doc_to_dict(su) if su else {}
+
+        # Assignment details
+        if survey.get("assignment_id"):
+            assign = db.survey_assignments.find_one({"_id": survey["assignment_id"]})
+            if assign:
+                result["assignment"] = mongo_doc_to_dict(assign)
+                # Officer who assigned
+                if assign.get("assigned_by"):
+                    op = db.user_profiles.find_one({"user_id": assign["assigned_by"]})
+                    result["assigned_by_name"] = op.get("full_name", "") if op else ""
+
+        # Parcel + geography
+        if survey.get("parcel_id"):
+            parcel = db.land_parcels.find_one({"_id": survey["parcel_id"]})
+            if parcel:
+                result["parcel_detail"] = mongo_doc_to_dict(parcel)
+                village = db.villages.find_one({"_id": parcel.get("village_id")})
+                if village:
+                    result["village_name"] = village.get("name", "")
+                    block = db.blocks.find_one({"_id": village.get("block_id")})
+                    if block:
+                        result["block_name"] = block.get("name", "")
+                        district = db.districts.find_one({"_id": block.get("district_id")})
+                        if district:
+                            result["district_name"] = district.get("name", "")
+
+                # Current ownership
+                ownership = db.ownership_records.find_one(
+                    {"parcel_id": survey["parcel_id"], "is_current": True}
+                )
+                if ownership:
+                    op = db.user_profiles.find_one({"user_id": ownership.get("owner_id")})
+                    result["current_owner_name"] = op.get("full_name", "") if op else ""
+                    result["current_owner_deed"] = ownership.get("deed_reference", "")
+
+                # Geometry history (original before this survey)
+                orig_geom = list(
+                    db.parcel_geometry_history.find({"parcel_id": survey["parcel_id"]})
+                    .sort("recorded_at", -1).limit(1)
+                )
+                result["original_geometry"] = mongo_doc_to_dict(orig_geom[0]) if orig_geom else None
+
+        # Approved by profile
+        if survey.get("approved_by"):
+            ap = db.user_profiles.find_one({"user_id": survey["approved_by"]})
+            result["approved_by_name"] = ap.get("full_name", "") if ap else ""
+
+        return success(data=result)

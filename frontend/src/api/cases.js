@@ -30,6 +30,10 @@ export const addCaseRemark = (appType, appId, data) =>
 export const escalateToCollector = (appType, appId, data) =>
   client.post(`/cases/${appType}/${appId}/escalate/`, data);
 
+// Survey record enriched detail
+export const getSurveyDetail = (id) =>
+  client.get(`/cases/survey/${id}/detail/`);
+
 // DC escalated cases
 export const getDCEscalatedCases = () =>
   client.get("/cases/escalated/");

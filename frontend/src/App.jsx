@@ -5,6 +5,8 @@ import { useAuthStore } from "./store/authStore";
 import LandingPage      from "./pages/LandingPage";
 import PublicMapPage    from "./pages/PublicMapPage";
 import TrackRequestPage from "./pages/TrackRequestPage";
+import SurveyDetailPage   from "./pages/SurveyDetailPage";
+import NotificationsPage  from "./pages/NotificationsPage";
 import MutationDetailPage from "./pages/MutationDetailPage";
 import DisputeDetailPage  from "./pages/DisputeDetailPage";
 import OversightPage    from "./pages/OversightPage";
@@ -80,6 +82,8 @@ export default function App() {
       <Route path="/disputes"  element={<ProtectedRoute><DisputesPage /></ProtectedRoute>} />
       <Route path="/disputes/:disputeId" element={<ProtectedRoute><DisputeDetailPage /></ProtectedRoute>} />
       <Route path="/surveys"   element={<ProtectedRoute><SurveysPage /></ProtectedRoute>} />
+      <Route path="/surveys/:surveyId" element={<ProtectedRoute><SurveyDetailPage /></ProtectedRoute>} />
+      <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
       <Route path="/profile"   element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       <Route path="/oversight" element={<ProtectedRoute><OversightPage /></ProtectedRoute>} />

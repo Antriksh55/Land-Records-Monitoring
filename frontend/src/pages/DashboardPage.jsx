@@ -76,7 +76,7 @@ export default function DashboardPage() {
         {notifs.length > 0 && (
           <div style={S.notifBanner}>
             <span>🔔 You have {notifs.length} unread notification{notifs.length !== 1 ? "s" : ""}</span>
-            <button style={S.notifBtn} onClick={() => navigate("/profile")}>View →</button>
+            <button style={S.notifBtn} onClick={() => navigate("/notifications")}>View All →</button>
           </div>
         )}
 
