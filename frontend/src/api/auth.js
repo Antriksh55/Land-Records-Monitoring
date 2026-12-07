@@ -22,3 +22,6 @@ export const changePassword = (oldPassword, newPassword) =>
 export const listUsers  = (params) => client.get("/auth/users/", { params });
 export const getUserById = (id)    => client.get(`/auth/users/${id}/`);
 export const updateUser  = (id, data) => client.patch(`/auth/users/${id}/`, data);
+
+// Admin-only: create officer/surveyor/DC accounts
+export const createOfficerUser = (data) => client.post("/auth/users/", data);

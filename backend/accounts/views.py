@@ -239,6 +239,61 @@ class UserListView(APIView):
         result = UserService.list_users(role=role, page=page, page_size=page_size)
         return success(data=result)
 
+    def post(self, request):
+        """Admin-only: create an officer account (surveyor / revenue_officer / district_collector)."""
+        d = request.data
+        ALLOWED_OFFICER_ROLES = {"surveyor", "revenue_officer", "district_collector"}
+
+        # Validate required fields
+        required = ["email", "username", "password", "role", "full_name"]
+        missing = [f for f in required if not str(d.get(f, "")).strip()]
+        if missing:
+            return error(f"Missing required fields: {', '.join(missing)}")
+
+        role_requested = d.get("role", "").strip()
+        if role_requested not in ALLOWED_OFFICER_ROLES:
+            return error(
+                f"Admin can only create accounts for: {', '.join(sorted(ALLOWED_OFFICER_ROLES))}. "
+                "Citizens register themselves; admin accounts cannot be created here.",
+                status_code=400,
+            )
+
+        password = d.get("password", "")
+        if len(password) < 8:
+            return error("Password must be at least 8 characters.")
+
+        try:
+            user = UserService.create_user(
+                email=d["email"].strip(),
+                username=d["username"].strip(),
+                password=password,
+                role=role_requested,
+                full_name=d.get("full_name", "").strip(),
+                phone=d.get("phone", "").strip(),
+            )
+            user.pop("password_hash", None)
+
+            # Optional: set designation / department right away
+            designation = d.get("designation", "").strip()
+            department  = d.get("department", "").strip()
+            employee_id = d.get("employee_id", "").strip()
+            if designation or department or employee_id:
+                UserService.update_officer_profile(
+                    str(user["_id"]),
+                    {"designation": designation, "department": department, "employee_id": employee_id},
+                    "admin",
+                )
+
+            _write_audit(
+                "OFFICER_ACCOUNT_CREATED",
+                str(user.get("_id", "")), user.get("username", ""), role_requested,
+                _get_ip(request), "success", "HIGH",
+                {"created_by": str(request.user.pk), "role": role_requested},
+            )
+            return created(data=user, message=f"{role_requested.replace('_', ' ').title()} account created successfully.")
+        except ValueError as exc:
+            return error(str(exc))
+
 
 class UserDetailView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
