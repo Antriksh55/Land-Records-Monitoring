@@ -205,6 +205,19 @@ class AnalyticsService:
             {"$group": {"_id": "$village_id", "total_area_sqm": {"$sum": "$area_sqm"}, "parcel_count": {"$sum": 1}}},
             {"$sort": {"total_area_sqm": -1}},
             {"$limit": 20},
+            {"$lookup": {
+                "from": "villages",
+                "localField": "_id",
+                "foreignField": "_id",
+                "as": "village",
+            }},
+            {"$project": {
+                "_id": 0,
+                "village": {"$ifNull": [{"$arrayElemAt": ["$village.name", 0]}, "Unknown"]},
+                "total_area_ha": {"$divide": ["$total_area_sqm", 10000]},
+                "total_area_sqm": 1,
+                "parcel_count": 1,
+            }},
         ]
         return list(db.land_parcels.aggregate(pipeline))
 

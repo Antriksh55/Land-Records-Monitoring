@@ -7,7 +7,7 @@
  *     → auto-zooms and highlights the selected parcel
  */
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../components/Dashboard/Navbar";
 import ParcelMap from "../components/Map/ParcelMap";
 import OverlapChecker from "../components/Map/OverlapChecker";
@@ -43,11 +43,19 @@ export default function MapPage() {
   const searchTimer = useRef(null);
 
   // ── On mount: handle incoming locateParcelId from other pages ────────────
+  const [searchParams] = useSearchParams();
+
   useEffect(() => {
+    // Cross-page intent via mapStore (set from Parcels pages)
     if (locateParcelId) {
       locateParcel(locateParcelId);
       clearLocate();
+      return;
     }
+    // Deep link: /map?parcel=<id> (e.g. from Dispute detail "View on Map")
+    const deepLink = searchParams.get("parcel");
+    if (deepLink) locateParcel(deepLink);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── Close dropdown on outside click ──────────────────────────────────────

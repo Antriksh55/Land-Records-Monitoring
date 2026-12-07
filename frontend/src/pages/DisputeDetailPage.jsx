@@ -477,7 +477,7 @@ export default function DisputeDetailPage() {
                 <h3 style={S.cardTitle}>🗺 Parcel Geometry (GeoJSON)</h3>
                 <pre style={S.geoBox}>{JSON.stringify(data.parcel_detail.geometry, null, 2)}</pre>
                 <button style={{ ...S.searchBtn, marginTop: "0.5rem" }}
-                  onClick={() => window.open(`/map?parcel=${data.parcel_detail._id}`, "_blank")}>
+                  onClick={() => navigate(`/map?parcel=${data.parcel_detail._id}`)}>
                   View on Map →
                 </button>
               </div>

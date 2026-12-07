@@ -11,6 +11,7 @@
 import React, {
   useEffect, useState, useCallback, useRef,
 } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   MapContainer, TileLayer, GeoJSON, useMap, Marker, Popup,
 } from "react-leaflet";
@@ -150,7 +151,7 @@ export default function ParcelMap({
           <tr><td style="color:#6b7280;padding:2px 0;padding-right:8px">Area</td><td>${areaHa} ha</td></tr>
           <tr><td style="color:#6b7280;padding:2px 0;padding-right:8px">Land Use</td><td>${p.land_use_code || "—"}</td></tr>
         </table>
-        <a href="/parcels/${p._id}" style="display:inline-block;margin-top:8px;background:#1a365d;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:0.8rem">
+        <a data-spa-nav href="/parcels/${p._id}" style="display:inline-block;margin-top:8px;background:#1a365d;color:#fff;padding:4px 10px;border-radius:4px;text-decoration:none;font-size:0.8rem;cursor:pointer">
           View Full Details →
         </a>
       </div>
@@ -175,8 +176,21 @@ export default function ParcelMap({
     });
   }, [onParcelClick, highlightParcelId]);
 
+  const navigate = useNavigate();
+
+  // ── SPA navigation for anchors inside Leaflet popups (raw HTML) ─────────
+  // Leaflet renders popup HTML outside React's declarative tree, so we
+  // intercept clicks on [data-spa-nav] links via event delegation.
+  const handlePopupNav = useCallback((e) => {
+    const anchor = e.target.closest && e.target.closest("a[data-spa-nav]");
+    if (anchor) {
+      e.preventDefault();
+      navigate(anchor.getAttribute("href"));
+    }
+  }, [navigate]);
+
   return (
-    <div style={{ position: "relative" }}>
+    <div style={{ position: "relative" }} onClick={handlePopupNav}>
       {loading && <div style={styles.loadingBadge}>Loading parcels…</div>}
 
       <MapContainer

@@ -10,6 +10,8 @@ import NotificationsPage  from "./pages/NotificationsPage";
 import MutationDetailPage from "./pages/MutationDetailPage";
 import DisputeDetailPage  from "./pages/DisputeDetailPage";
 import OversightPage    from "./pages/OversightPage";
+import ReportsPage      from "./pages/ReportsPage";
+import UsersPage        from "./pages/UsersPage";
 import LoginPage        from "./pages/LoginPage";
 import DashboardPage    from "./pages/DashboardPage";
 import ParcelsPage      from "./pages/ParcelsPage";
@@ -52,6 +54,20 @@ function ProtectedRoute({ children }) {
 }
 
 /**
+ * Role-scoped route: renders children only if the authenticated user's
+ * role is in `roles`, otherwise redirects to /dashboard.
+ */
+function RoleRoute({ roles, children }) {
+  const { user } = useAuthStore();
+  if (!roles.includes(user?.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return children;
+}
+
+const OFFICER_ROLES = ["admin", "district_collector", "revenue_officer"];
+
+/**
  * Root route: authenticated → dashboard, unauthenticated → landing page.
  */
 function RootRoute() {
@@ -86,7 +102,9 @@ export default function App() {
       <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
       <Route path="/documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
       <Route path="/profile"   element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-      <Route path="/oversight" element={<ProtectedRoute><OversightPage /></ProtectedRoute>} />
+      <Route path="/oversight" element={<ProtectedRoute><RoleRoute roles={["admin"]}><OversightPage /></RoleRoute></ProtectedRoute>} />
+      <Route path="/reports"   element={<ProtectedRoute><RoleRoute roles={OFFICER_ROLES}><ReportsPage /></RoleRoute></ProtectedRoute>} />
+      <Route path="/users"     element={<ProtectedRoute><RoleRoute roles={["admin"]}><UsersPage /></RoleRoute></ProtectedRoute>} />
 
       {/* ── Fallback ──────────────────────────────────────────────────── */}
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -37,7 +37,9 @@ export default function Navbar() {
     }
   };
 
-  const isActive = (path) => location.pathname === path;
+  // Prefix match so detail pages (e.g. /mutations/123) highlight their section
+  const isActive = (path) =>
+    path === "/dashboard" ? location.pathname === path : location.pathname.startsWith(path);
 
   const navLink = (to, label) => (
     <Link
@@ -53,13 +55,14 @@ export default function Navbar() {
   );
 
   const role = user?.role || "citizen";
+  const isOfficerRole = ["admin", "district_collector", "revenue_officer"].includes(role);
 
   return (
     <nav style={styles.nav}>
       {/* Brand */}
       <Link to="/" style={styles.brand}>🗺 Land Records</Link>
 
-      {/* Navigation links */}
+      {/* Navigation links — role-scoped, all in-app (no new tabs) */}
       <div style={styles.links}>
         {navLink("/dashboard", "Dashboard")}
         {navLink("/map", "Map")}
@@ -68,8 +71,10 @@ export default function Navbar() {
         {navLink("/disputes", "Disputes")}
         {navLink("/surveys", "Surveys")}
         {navLink("/documents", "Documents")}
+        {isOfficerRole && navLink("/reports", "📊 Reports")}
         {navLink("/notifications", "🔔 Notifications")}
         {role === "admin" && navLink("/oversight", "🔍 Oversight")}
+        {role === "admin" && navLink("/users", "👥 Users")}
       </div>
 
       {/* User info */}

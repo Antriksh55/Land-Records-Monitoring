@@ -17,3 +17,8 @@ export const changePassword = (oldPassword, newPassword) =>
     old_password: oldPassword,
     new_password: newPassword,
   });
+
+// Admin-only user management
+export const listUsers  = (params) => client.get("/auth/users/", { params });
+export const getUserById = (id)    => client.get(`/auth/users/${id}/`);
+export const updateUser  = (id, data) => client.patch(`/auth/users/${id}/`, data);

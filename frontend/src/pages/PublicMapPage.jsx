@@ -5,7 +5,7 @@
  * If the `parcel` query param is present, auto-zooms to that parcel.
  */
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { MapContainer, TileLayer, GeoJSON, Marker, Popup, useMap } from "react-leaflet";
 import L from "leaflet";
 import { publicParcelGeometry, publicSearch } from "../api/public";
@@ -178,7 +178,7 @@ export default function PublicMapPage() {
                   <b>{parcelGeo.ulpin || parcelGeo.parcel_id}</b><br />
                   Survey: {parcelGeo.survey_number}
                   <br />
-                  <a href="/login" style={{ color: "#1a365d" }}>Login for full details →</a>
+                  <Link to="/login" style={{ color: "#1a365d" }}>Login for full details →</Link>
                 </div>
               </Popup>
             </Marker>
@@ -197,7 +197,7 @@ export default function PublicMapPage() {
               </tbody>
             </table>
             <div style={{ background: "#fef3c7", borderRadius: 6, padding: "5px 8px", fontSize: "0.73rem", color: "#92400e", marginTop: "0.5rem" }}>
-              Public view only. <a href="/login" style={{ color: "#92400e", fontWeight: 700 }}>Login</a> for full details.
+              Public view only. <Link to="/login" style={{ color: "#92400e", fontWeight: 700 }}>Login</Link> for full details.
             </div>
           </div>
         )}

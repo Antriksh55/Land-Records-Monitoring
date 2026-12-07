@@ -214,7 +214,7 @@ export default function SurveyDetailPage() {
                 <div key={k} style={S.infoRow}><span style={S.infoKey}>{k}</span><span>{v || "—"}</span></div>
               ))}
               <button style={{ ...S.btn, marginTop: "0.75rem", background: "#2563eb" }}
-                onClick={() => window.open(`/parcels/${data.parcel_detail?._id}`, "_blank")}>
+                onClick={() => navigate(`/parcels/${data.parcel_detail?._id}`)}>
                 View Full Parcel Details →
               </button>
             </div>
